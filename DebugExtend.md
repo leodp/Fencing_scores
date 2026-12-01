@@ -34,7 +34,7 @@
     - The Exported/saved files in each Rounds page now has in the name another ##Nrcode##, before the date, which is the number of the Rounds Page: 1 for ##Rounds1##, 2 for ##Rounds2## and so on
     - This ##Nrcode## is also used in the Names header: instead of "Name" use now ""NrCode"" followed by"R. Name:"
     - Some actions are synced among all Rounds pages: Reordering, adding and removing participants, changing their name is kept in sinc with all other non visible Rounds Pages
-    - Swiping and moving by long press between pages is extended now in the new updated pages list: ##Rounds1##, ##Rounds2##, ... Merged, KO, Final, and back to ##Rounds1##
+    - Swiping between pages is extended now in the new updated pages list: ##Rounds1##, ##Rounds2##, ... Merged, KO, Final, and back to ##Rounds1##
     - Add the description of the new feature in the help file and help menu which may be opened in the Rounds pages, and also where needed in the readme and changelog
     - Update the list of actions already defined in such files with the newly defined actions.
 #### MRDebug

@@ -1609,14 +1609,14 @@ public class MainActivity extends AppCompatActivity {
         buttonGrid.addView(restoreButton);
 
         Button loadButton = new Button(this);
-        loadButton.setText("Load");
+        loadButton.setText("Load CSV");
         loadButton.setTextSize(btnTextSize);
         loadButton.setPadding(0, 0, 0, 0);
         loadButton.setLayoutParams(new GridLayout.LayoutParams(btnParams));
         buttonGrid.addView(loadButton);
 
         Button saveButton = new Button(this);
-        saveButton.setText("Save");
+        saveButton.setText("Save CSV");
         saveButton.setTextSize(btnTextSize);
         saveButton.setPadding(0, 0, 0, 0);
         saveButton.setLayoutParams(new GridLayout.LayoutParams(btnParams));

@@ -35,7 +35,6 @@ OVERVIEW ACTIONS -------------------------------------------------
 ## Navigation (All Pages)
  Swipe left  : Next page
  Swipe right : Previous page
- Long press  : Next page (Final → Round wraps)
 
 
 ## Round Page
@@ -49,20 +48,19 @@ OVERVIEW ACTIONS -------------------------------------------------
  V/→/←/I/% cells : Click : Cycle color theme
  P cells : Click : Show Help dialog
  P cells : Long press : Sort by ranking
- Result cells : Long press : Go to Merged
  Other Headers : Click : Show QR code
 
 
 **Help Dialog (2x3 grid):** buttons & show this help file
-LOAD CSV | SAVE CSV | RESTORE crash
-LOAD QR  | SAVE QR  | QUIT
+Load CSV | Save CSV | RESTORE crash
+Load QR  | Make QR  | QUIT
 Use Rounds above 1 for separate pools or for repeated rounds with the same participants.
 Save and load each pool or round separately. Use distinct names for distinct people.
 
 
 ## Merged Page
-CSV Load / QR Load replace the table with saved Merged or Bouts standings.
-CSV Add / QR Add combine those standings with the existing table.
+Load CSV / Load QR replace the table with saved Merged or Bouts standings.
+Add CSV / Add QR combine those standings with the existing table.
  Nr cells (top half) : Long press : Remove last participant
  Nr cells (bottom half) : Long press : Add participant
  Name/V/→/←/I/%/P cells : Click : Edit value
@@ -70,7 +68,6 @@ Name cells : Long press : Toggle sort A-Z / Z-A
  FinalPos cells : Click : Edit position
 FinalPos cells : Long press : Toggle sort FinalPos increasing / decreasing
 P cells : Long press : Toggle sort P increasing / decreasing
- Any other cells : Long press : Go to KO
 
 
 ## KO Page
@@ -84,7 +81,6 @@ P cells : Long press : Toggle sort P increasing / decreasing
 
 ## Final Page
 Read-only rankings display.
- Long press : Go back to Round
 
 
 ## Data Flow

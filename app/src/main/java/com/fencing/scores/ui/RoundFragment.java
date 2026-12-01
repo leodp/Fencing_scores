@@ -459,31 +459,6 @@ public class RoundFragment extends Fragment {
         return inflater.inflate(R.layout.matrix_table, container, false);
     }
 
-    // Helper: navigate to next page in a loop (example: to MergedActivity)
-    private void navigateToNextPage() {
-        if (getActivity() instanceof com.fencing.scores.MainActivity) {
-            com.fencing.scores.MainActivity mainActivity = (com.fencing.scores.MainActivity) getActivity();
-            int rounds = mainActivity.getRoundPagesCount();
-            if (roundCode < rounds) {
-                mainActivity.navigateToRoundPage(roundCode + 1);
-            } else {
-                mainActivity.navigateToMergedPage();
-            }
-        }
-    }
-    
-    // Helper: navigate to previous page (Round -> Final, wrapping)
-    private void navigateToPreviousPage() {
-        if (getActivity() instanceof com.fencing.scores.MainActivity) {
-            com.fencing.scores.MainActivity mainActivity = (com.fencing.scores.MainActivity) getActivity();
-            if (roundCode > 1) {
-                mainActivity.navigateToRoundPage(roundCode - 1);
-            } else {
-                mainActivity.navigateToFinalPage();
-            }
-        }
-    }
-
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
                         // Add a button to show upcoming bouts
@@ -1104,20 +1079,12 @@ public class RoundFragment extends Fragment {
             int nextIdx = (colorIdx + 1) % RESULT_COLOR_PAIRS.length;
             scoresViewModel.setColorCycleIndex(nextIdx);
         });
-        vCell.setOnLongClickListener(v -> {
-            navigateToNextPage();
-            return true;
-        });
         row.addView(vCell);
         TextView givenCell = createDataCell(givenStr, true, cellHeight, nrPart);
         givenCell.setBackground(makeBorderedCell(pair[0]));
         givenCell.setOnClickListener(v -> {
             int nextIdx = (colorIdx + 1) % RESULT_COLOR_PAIRS.length;
             scoresViewModel.setColorCycleIndex(nextIdx);
-        });
-        givenCell.setOnLongClickListener(v -> {
-            navigateToNextPage();
-            return true;
         });
         row.addView(givenCell);
         TextView receivedCell = createDataCell(receivedStr, true, cellHeight, nrPart);
@@ -1126,10 +1093,6 @@ public class RoundFragment extends Fragment {
             int nextIdx = (colorIdx + 1) % RESULT_COLOR_PAIRS.length;
             scoresViewModel.setColorCycleIndex(nextIdx);
         });
-        receivedCell.setOnLongClickListener(v -> {
-            navigateToNextPage();
-            return true;
-        });
         row.addView(receivedCell);
         TextView indexCell = createDataCell(indexStr, true, cellHeight, nrPart);
         indexCell.setBackground(makeBorderedCell(pair[0]));
@@ -1137,20 +1100,12 @@ public class RoundFragment extends Fragment {
             int nextIdx = (colorIdx + 1) % RESULT_COLOR_PAIRS.length;
             scoresViewModel.setColorCycleIndex(nextIdx);
         });
-        indexCell.setOnLongClickListener(v -> {
-            navigateToNextPage();
-            return true;
-        });
         row.addView(indexCell);
         TextView percentCell = createDataCell(percent, true, cellHeight, nrPart);
         percentCell.setBackground(makeBorderedCell(pair[0]));
         percentCell.setOnClickListener(v -> {
             int nextIdx = (colorIdx + 1) % RESULT_COLOR_PAIRS.length;
             scoresViewModel.setColorCycleIndex(nextIdx);
-        });
-        percentCell.setOnLongClickListener(v -> {
-            navigateToNextPage();
-            return true;
         });
         row.addView(percentCell);
         TextView pCell = createDataCell(positionStr, true, cellHeight, nrPart);
@@ -1249,12 +1204,12 @@ public class RoundFragment extends Fragment {
         }
         
         // Set button texts
-        loadBtn.setText("LOAD CSV");
+        loadBtn.setText("Load CSV");
         restoreBtn.setAllCaps(false);
         restoreBtn.setText("RESTORE crash");
-        saveBtn.setText("SAVE CSV");
-        qrOutBtn.setText("SAVE QR");
-        qrInBtn.setText("LOAD QR");
+        saveBtn.setText("Save CSV");
+        qrOutBtn.setText("Make QR");
+        qrInBtn.setText("Load QR");
         quitBtn.setText("QUIT");
         
         // Match the Save actions on the Merged page.
