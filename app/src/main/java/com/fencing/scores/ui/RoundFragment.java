@@ -1204,11 +1204,15 @@ public class RoundFragment extends Fragment {
         }
         
         // Set button texts
+        loadBtn.setAllCaps(false);
         loadBtn.setText("Load CSV");
         restoreBtn.setAllCaps(false);
         restoreBtn.setText("RESTORE crash");
+        saveBtn.setAllCaps(false);
         saveBtn.setText("Save CSV");
+        qrOutBtn.setAllCaps(false);
         qrOutBtn.setText("Make QR");
+        qrInBtn.setAllCaps(false);
         qrInBtn.setText("Load QR");
         quitBtn.setText("QUIT");
         

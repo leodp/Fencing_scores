@@ -1609,6 +1609,7 @@ public class MainActivity extends AppCompatActivity {
         buttonGrid.addView(restoreButton);
 
         Button loadButton = new Button(this);
+        loadButton.setAllCaps(false);
         loadButton.setText("Load CSV");
         loadButton.setTextSize(btnTextSize);
         loadButton.setPadding(0, 0, 0, 0);
@@ -1616,6 +1617,7 @@ public class MainActivity extends AppCompatActivity {
         buttonGrid.addView(loadButton);
 
         Button saveButton = new Button(this);
+        saveButton.setAllCaps(false);
         saveButton.setText("Save CSV");
         saveButton.setTextSize(btnTextSize);
         saveButton.setPadding(0, 0, 0, 0);
