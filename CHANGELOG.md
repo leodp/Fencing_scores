@@ -14,6 +14,7 @@
 ### Interface and QR Actions
 - Standardized action labels to Load/Save/Add CSV or QR, using Make QR for QR generation.
 - Help popup titles display the configured app version, currently 2.28.
+- Replaced the screenshot set with 13 updated JPGs documenting development version 2.28; the gallery is linked from the README.
 
 ### Development Status
 - Bumped the app to version 2.28 (`versionCode 18`) for the `development/2.28` branch; this is not an official release.

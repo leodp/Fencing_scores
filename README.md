@@ -81,6 +81,24 @@ See [Building the Project](#building-the-project) section below.
 - SAVE button for CSV export
 - Long-press to return to Round page
 
+## Screenshots — Development Version 2.28
+
+These screenshots show the development build of version 2.28; they are not screenshots of the current official release.
+
+1. [Round 1](screenshots/01_Round1.jpg)
+2. [Rounds help](screenshots/02_RoundsHelp.jpg)
+3. [Rounds QR output](screenshots/03_RoundsQRout.jpg)
+4. [Bouts](screenshots/04_Bouts.jpg)
+5. [Pool next](screenshots/05_PoolNext.jpg)
+6. [Pools number](screenshots/06_PoolsNr.jpg)
+7. [Merged](screenshots/07_Merged.jpg)
+8. [KO menu](screenshots/08_KO_menu.jpg)
+9. [KO](screenshots/09_KO.jpg)
+10. [Repechage](screenshots/10_Repechage.jpg)
+11. [Quick KO](screenshots/11_KOquick.jpg)
+12. [Mixed KO](screenshots/12_KOmixed.jpg)
+13. [Results](screenshots/13_Result.jpg)
+
 ## Project Structure
 
 ```
