@@ -161,27 +161,6 @@ public class MergedFragment extends Fragment {
                             super.onStart();
                             // Keep onStart light; full restore/render work is handled in onResume.
                         }
-                    // Helper to move to the previous page (Merged -> Round, KO -> Merged, etc.)
-                    private void navigateToPreviousPage() {
-        if (getActivity() instanceof com.fencing.scores.MainActivity) {
-            com.fencing.scores.MainActivity mainActivity = (com.fencing.scores.MainActivity) getActivity();
-            int rounds = mainActivity.getRoundPagesCount();
-            mainActivity.navigateToRoundPage(rounds);
-        } else if (getActivity() instanceof com.fencing.scores.MergedActivity) {
-            android.widget.Toast.makeText(getContext(), "Navigation to Round page is only available in MainActivity.", android.widget.Toast.LENGTH_LONG).show();
-        } else {
-            android.util.Log.e("MergedFragment", "Activity is not MainActivity or MergedActivity, cannot navigate to previous page. Actual activity: " + (getActivity() != null ? getActivity().getClass().getName() : "null"));
-        }
-                    }
-                // Helper to move to the next page (KO -> Round, Merged -> KO, etc.)
-                private void navigateToNextPage() {
-                    if (getActivity() instanceof com.fencing.scores.MainActivity) {
-                        com.fencing.scores.MainActivity mainActivity = (com.fencing.scores.MainActivity) getActivity();
-                        mainActivity.navigateToKOPage();
-                    } else {
-                        android.util.Log.e("MergedFragment", "navigateToNextPage: Activity is not MainActivity, cannot navigate to KO page. Actual activity: " + (getActivity() != null ? getActivity().getClass().getName() : "null"));
-                    }
-                }
             // Color pairs for result columns (cycled, copied from RoundFragment)
             private static final int[][] RESULT_COLOR_PAIRS = {
                 {0xFFFFD700, 0xFFFF7F50}, // Default
@@ -379,12 +358,12 @@ public class MergedFragment extends Fragment {
         LinearLayout btnLayout = root.findViewById(R.id.btnLayout);
         int blue = requireContext().getColor(R.color.action_button_blue), yellow = 0xFFFFD800;
         Button reloadBtn = toolbarButton(btnLayout, "RELOAD Rounds", 0xFF388E3C);
-        toolbarButton(btnLayout, "CSV Load", blue).setOnClickListener(v -> selectCsvFile(LOAD_CSV));
-        toolbarButton(btnLayout, "QR Load", blue).setOnClickListener(v -> startQrScanner(true));
-        toolbarButton(btnLayout, "CSV Add", blue).setOnClickListener(v -> selectCsvFile(ADD_CSV));
-        toolbarButton(btnLayout, "QR Add", blue).setOnClickListener(v -> startQrScanner(false));
-        toolbarButton(btnLayout, "CSV Save", yellow).setOnClickListener(v -> openSaveFilePicker());
-        toolbarButton(btnLayout, "QR Save", yellow).setOnClickListener(v -> showQrCodeFullscreen());
+        toolbarButton(btnLayout, "Load CSV", blue).setOnClickListener(v -> selectCsvFile(LOAD_CSV));
+        toolbarButton(btnLayout, "Load QR", blue).setOnClickListener(v -> startQrScanner(true));
+        toolbarButton(btnLayout, "Add CSV", blue).setOnClickListener(v -> selectCsvFile(ADD_CSV));
+        toolbarButton(btnLayout, "Add QR", blue).setOnClickListener(v -> startQrScanner(false));
+        toolbarButton(btnLayout, "Save CSV", yellow).setOnClickListener(v -> openSaveFilePicker());
+        toolbarButton(btnLayout, "Make QR", yellow).setOnClickListener(v -> showQrCodeFullscreen());
         toolbarButton(btnLayout, "RESTORE", blue).setOnClickListener(v -> restoreData());
 
         // RELOAD always fetches from RoundFragment
@@ -1219,6 +1198,7 @@ public class MergedFragment extends Fragment {
         int colorIdx = scoresViewModel.getRoundColorCycleIndex(1);
         int[] pair = RESULT_COLOR_PAIRS[colorIdx % RESULT_COLOR_PAIRS.length];
         TableRow headerRow = new TableRow(getContext());
+        headerRow.setBaselineAligned(false);
         for (int col = 0; col < HEADERS.length; col++) {
             final int colIdx = col;
             final String h = HEADERS[col];
@@ -1242,13 +1222,6 @@ public class MergedFragment extends Fragment {
                 tv.setBackground(makeBorderedCell(pair[1]));
             } else {
                 tv.setBackground(makeBorderedCell(Color.WHITE));
-            }
-            // Add long-press to all headers except P and FinalPos to navigate to KO page
-            if (!h.equals("P") && !h.equals("Grp") && !h.equals("FinalPos")) {
-                tv.setOnLongClickListener(v -> {
-                    navigateToNextPage();
-                    return true;
-                });
             }
             if (h.equals("Grp")) {
                 tv.setLongClickable(true);
@@ -1284,6 +1257,7 @@ public class MergedFragment extends Fragment {
             }
             headerRow.addView(tv);
         }
+        equalizeHeaderCellHeights(headerRow);
         tableLayout.addView(headerRow);
         
         // Calculate available screen height for dynamic split
@@ -1386,11 +1360,6 @@ public class MergedFragment extends Fragment {
                         boolean asc = toggleSortRowsByName();
                         backupMergedMatrix();
                         renderRows();
-                        return true;
-                    });
-                } else {
-                    cell.setOnLongClickListener(v -> {
-                        navigateToNextPage();
                         return true;
                     });
                 }
@@ -1520,6 +1489,7 @@ public class MergedFragment extends Fragment {
     // Helper to create a header row for the right table (duplicate headers)
     private TableRow createHeaderRow(int[] pair) {
         TableRow headerRow = new TableRow(getContext());
+        headerRow.setBaselineAligned(false);
         for (int col = 0; col < HEADERS.length; col++) {
             final int colIdx = col;
             final String h = HEADERS[col];
@@ -1538,16 +1508,11 @@ public class MergedFragment extends Fragment {
             } else if (col == 8) {
                 tv.setBackground(makeBorderedCell(pair[1]));
             } else if (col == 9) {
+                tv.setBackground(makeBorderedCell(pair[0]));
+            } else if (col == 10) {
                 tv.setBackground(makeBorderedCell(pair[1]));
             } else {
                 tv.setBackground(makeBorderedCell(Color.WHITE));
-            }
-            // Add navigation long press for right table headers too
-            if (!h.equals("P") && !h.equals("Grp") && !h.equals("FinalPos")) {
-                tv.setOnLongClickListener(v -> {
-                    navigateToNextPage();
-                    return true;
-                });
             }
             if (h.equals("Grp")) {
                 tv.setLongClickable(true);
@@ -1581,7 +1546,23 @@ public class MergedFragment extends Fragment {
             }
             headerRow.addView(tv);
         }
+        equalizeHeaderCellHeights(headerRow);
         return headerRow;
+    }
+
+    private void equalizeHeaderCellHeights(TableRow headerRow) {
+        int unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        int height = 0;
+        for (int i = 0; i < headerRow.getChildCount(); i++) {
+            View cell = headerRow.getChildAt(i);
+            cell.measure(unspecified, unspecified);
+            height = Math.max(height, cell.getMeasuredHeight());
+        }
+        for (int i = 0; i < headerRow.getChildCount(); i++) {
+            ViewGroup.LayoutParams params = headerRow.getChildAt(i).getLayoutParams();
+            params.height = height;
+            headerRow.getChildAt(i).setLayoutParams(params);
+        }
     }
 
     private boolean toggleSortRowsByName() {
@@ -1607,10 +1588,7 @@ public class MergedFragment extends Fragment {
             @Override
             public int compare(Row a, Row b) {
                 int cmp = asc ? Integer.compare(a.p, b.p) : Integer.compare(b.p, a.p);
-                if (cmp != 0) return cmp;
-                String an = a != null && a.name != null ? a.name.trim() : "";
-                String bn = b != null && b.name != null ? b.name.trim() : "";
-                return an.compareToIgnoreCase(bn);
+                return cmp;
             }
         });
         pSortAscending = !pSortAscending;
@@ -1625,10 +1603,7 @@ public class MergedFragment extends Fragment {
                 String ag = normalizeGroupLabel(a != null ? a.grp : null);
                 String bg = normalizeGroupLabel(b != null ? b.grp : null);
                 int cmp = asc ? ag.compareToIgnoreCase(bg) : bg.compareToIgnoreCase(ag);
-                if (cmp != 0) return cmp;
-                String an = a != null && a.name != null ? a.name.trim() : "";
-                String bn = b != null && b.name != null ? b.name.trim() : "";
-                return an.compareToIgnoreCase(bn);
+                return cmp;
             }
         });
         grpSortAscending = !grpSortAscending;

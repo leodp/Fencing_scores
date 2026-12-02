@@ -88,15 +88,6 @@ public class FinalFragment extends Fragment {
         // Save button - launch file picker
         saveBtn.setOnClickListener(v -> launchFilePicker());
         
-        // Long press on view or rankings area navigates to Round (page 0)
-        View.OnLongClickListener goToRound = v -> {
-            navigateToPreviousPage();
-            return true;
-        };
-        view.setOnLongClickListener(goToRound);
-        rankingsLayout.setOnLongClickListener(goToRound);
-        rankingsLayoutMiddle.setOnLongClickListener(goToRound);
-        rankingsLayoutRight.setOnLongClickListener(goToRound);
     }
     
     @Override
@@ -106,14 +97,6 @@ public class FinalFragment extends Fragment {
         scoresViewModel.requestKORankingsCalculation(true);
     }
     
-    // Navigate to previous page (Final -> Round, wrapping in loop)
-    private void navigateToPreviousPage() {
-        Activity activity = getActivity();
-        if (activity instanceof MainActivity) {
-            ((MainActivity) activity).navigateToRoundPage(1);
-        }
-    }
-
     private void renderRankings(List<String> rankings) {
         rankingsLayout.removeAllViews();
         rankingsLayoutMiddle.removeAllViews();

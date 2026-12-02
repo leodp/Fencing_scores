@@ -10,10 +10,10 @@
             android:layout_width="0dp" android:layout_weight="2" android:layout_height="48dp"
             android:background="@drawable/ko_modus_spinner_bg" android:popupBackground="@android:color/black" />
         <Button style="@style/KoAction" android:id="@+id/ko_reloadBtn" android:text="RELOAD" />
-        <Button style="@style/KoAction" android:id="@+id/ko_replaceBtn" android:text="CSV Load" />
-        <Button style="@style/KoAction" android:id="@+id/ko_qrInBtn" android:text="QR Load" />
-        <Button style="@style/KoAction" android:id="@+id/ko_saveBtn" android:text="CSV Save" android:textColor="@color/black" app:backgroundTint="#FFD800" />
-        <Button style="@style/KoAction" android:id="@+id/ko_qrOutBtn" android:text="QR Save" android:textColor="@color/black" app:backgroundTint="#FFD800" />
+        <Button style="@style/KoAction" android:id="@+id/ko_replaceBtn" android:text="Load CSV" />
+        <Button style="@style/KoAction" android:id="@+id/ko_qrInBtn" android:text="Load QR" />
+        <Button style="@style/KoAction" android:id="@+id/ko_saveBtn" android:text="Save CSV" android:textColor="@color/black" app:backgroundTint="#FFD800" />
+        <Button style="@style/KoAction" android:id="@+id/ko_qrOutBtn" android:text="Make QR" android:textColor="@color/black" app:backgroundTint="#FFD800" />
         <Button style="@style/KoAction" android:id="@+id/ko_restoreCrashBtn" android:text="RESTORE" />
     </LinearLayout>
     <com.fencing.scores.ui.KoViewport android:layout_width="match_parent" android:layout_height="match_parent"

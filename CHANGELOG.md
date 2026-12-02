@@ -1,5 +1,24 @@
 # Changelog
 
+## [V2.28 - 2026-12-01] (Development)
+
+### Knockout Draws and Results
+- Standard KO, KO with repechage, and Quick KO use `FinalPos` for participant positions; Mix-Rounds labels retain `P` with the group name.
+- Corrected KO with repechage participant seeding/propagation to use the `FinalPos` column by header name.
+- Mix-Rounds draws use deterministic, symmetric interleaving for four groups across ranks 1-4; the four-group ranks 1-2 draw keeps its existing pairings. Other draw sizes continue to prioritize group separation across rounds, with a limit of 8 groups and 32 participants per bracket.
+
+### Merged Page
+- P and Grp multi-column sorting preserves prior sort precedence for ties.
+- Aligned arrow-column header styling and cell heights with the other result headers.
+
+### Interface and QR Actions
+- Standardized action labels to Load/Save/Add CSV or QR, using Make QR for QR generation.
+- Help popup titles display the configured app version, currently 2.28.
+- Replaced the screenshot set with 13 updated JPGs documenting development version 2.28; the gallery is linked from the README.
+
+### Development Status
+- Bumped the app to version 2.28 (`versionCode 18`) for the `development/2.28` branch; this is not an official release.
+
 ## [V2.27 - 2026-11-20]
 
 ### Import, Export, and Session Recovery

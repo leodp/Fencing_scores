@@ -10,6 +10,9 @@ A comprehensive Android application for managing fencing tournament scores, from
 ### Current Release
 Version 2.27 (`versionCode 17`) is the current official release on [`main`](https://github.com/leodp/Fencing_scores/tree/main). Tagged releases are available from GitHub Releases; F-Droid discovers tagged releases automatically from this repository.
 
+### Development Version
+Version 2.28 (`versionCode 18`) is under development on the `development/2.28` branch and is not an official release.
+
 ### GitHub Releases
 Download the latest APK directly from [GitHub Releases](https://github.com/leodp/Fencing_scores/releases)
 
@@ -35,14 +38,14 @@ See [Building the Project](#building-the-project) section below.
 - Automatic calculation of V (victories), → (given), ← (received), I (index), % (win rate), P (position)
 - Each Round page is independent and can use the same participants, different participants, or partial overlaps in different order
 - Bout order suggestions
-- Help dialog with LOAD CSV, SAVE CSV, RESTORE crash, LOAD QR, SAVE QR, and QUIT
+- Help dialog with Load CSV, Save CSV, RESTORE crash, Load QR, Make QR, and QUIT
 - Color-coded result columns (cycling themes)
 - Highlighting missing bouts when 25% or less results are missing
 
 ### Merged (Rankings Combination)
 - Combine results from multiple pools
 - Split table view (left/right rankings)
-- Buttons: RELOAD Rounds, CSV Load, QR Load, CSV Add, QR Add, CSV Save, QR Save, RESTORE
+- Buttons: RELOAD Rounds, Load CSV, Load QR, Add CSV, Add QR, Save CSV, Make QR, RESTORE
 - Editable fields with automatic re-ranking
 - Grouping merge routine:
   - exact same participant sets are merged into one group
@@ -64,9 +67,10 @@ See [Building the Project](#building-the-project) section below.
   - **Mix-Rounds 1:1 2:2** — Groups by P value (one P per group)
   - **Mix-Rounds 1-2:1-2** — Groups by paired P values
   - **Mix-Rounds 1-4:1-4** — Groups of 4 P values
+- Mix-Rounds interleaves pools to reduce same-pool encounters across successive bracket rounds; mixed draws support up to 8 groups and 32 participants per bracket
 - Automatic participant seeding from Merged rankings
 - Compact bracket layout with horizontal overlap when possible
-- Toolbar: KO mode, RELOAD, CSV Load, QR Load, CSV Save, QR Save, RESTORE
+- Toolbar: KO mode, RELOAD, Load CSV, Load QR, Save CSV, Make QR, RESTORE
 - Support for 8, 16, 32, 64 participant brackets (auto-padded with Empty)
 - Color themes synced with Round page
 - Repechage reference handling keeps winner/loser names aligned even when some matches are still unplayed (strict winner-ref matching, unresolved refs remain placeholders)
@@ -76,6 +80,24 @@ See [Building the Project](#building-the-project) section below.
 - Filters empty/placeholder entries
 - SAVE button for CSV export
 - Long-press to return to Round page
+
+## Screenshots — Development Version 2.28
+
+These screenshots show the development build of version 2.28; they are not screenshots of the current official release.
+
+1. [Round 1](screenshots/01_Round1.jpg)
+2. [Rounds help](screenshots/02_RoundsHelp.jpg)
+3. [Rounds QR output](screenshots/03_RoundsQRout.jpg)
+4. [Bouts](screenshots/04_Bouts.jpg)
+5. [Pool next](screenshots/05_PoolNext.jpg)
+6. [Pools number](screenshots/06_PoolsNr.jpg)
+7. [Merged](screenshots/07_Merged.jpg)
+8. [KO menu](screenshots/08_KO_menu.jpg)
+9. [KO](screenshots/09_KO.jpg)
+10. [Repechage](screenshots/10_Repechage.jpg)
+11. [Quick KO](screenshots/11_KOquick.jpg)
+12. [Mixed KO](screenshots/12_KOmixed.jpg)
+13. [Results](screenshots/13_Result.jpg)
 
 ## Project Structure
 
@@ -196,8 +218,8 @@ This project is licensed under the GNU General Public License V3.0.
 
 ## Icon
 
-The app icon features a fencer with an epee on a dark blue (#001582) background, with adaptive icon support for round and shaped launchers.
+Release builds use the fencer-with-epee icon on a dark blue (#001582) background. Debug APKs use `fencer_DevRel.jpg` with a red (#C30000) background. Both support adaptive icons for round and shaped launchers.
 
 ## Version
 
-Current release: **V2.27** — See [CHANGELOG.md](CHANGELOG.md) for full history.
+Current release: **V2.27**; development version: **V2.28** on `development/2.28` — See [CHANGELOG.md](CHANGELOG.md) for full history.

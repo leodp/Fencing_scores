@@ -1090,8 +1090,7 @@ public class KOFragment extends Fragment {
     
     // Build Mix-Rounds groups from P values in Merged
     private void buildMixRoundsGroups(java.util.List<String[]> mergedData) {
-        // Find P column index from first row's header (need to re-read header)
-        int idxP = -1;
+        int idxP = -1, idxGrp = -1, idxFinalPos = -1;
         try {
             java.io.File filesDir = requireContext().getFilesDir();
             java.io.File mergedBackup = new java.io.File(filesDir, "Merged_backup.csv");
@@ -1099,9 +1098,11 @@ public class KOFragment extends Fragment {
             String headerLine = reader.readLine();
             reader.close();
             if (headerLine != null) {
-                String[] header = headerLine.split(",");
+                String[] header = headerLine.split(",", -1);
                 for (int i = 0; i < header.length; i++) {
-                    if (header[i].trim().equals("P")) { idxP = i; break; }
+                    if (header[i].trim().equals("P")) idxP = i;
+                    if (header[i].trim().equals("Grp")) idxGrp = i;
+                    if (header[i].trim().equals("FinalPos")) idxFinalPos = i;
                 }
             }
         } catch (Exception e) {
@@ -1113,82 +1114,91 @@ public class KOFragment extends Fragment {
             return;
         }
         
-        // Group participants by P value
-        java.util.Map<Integer, java.util.List<String>> pGroups = new java.util.TreeMap<>();
+        java.util.Map<Integer, java.util.List<MixedKODraw.Participant>> pGroups = new java.util.TreeMap<>();
+        int rowOrdinal = 0;
         for (String[] row : mergedData) {
+            rowOrdinal++;
             if (idxP >= row.length) continue;
             try {
                 int pVal = Integer.parseInt(row[idxP].trim());
                 if (pVal == 0) continue; // Skip P=0 participants
-                pGroups.computeIfAbsent(pVal, k -> new java.util.ArrayList<>()).add(row[1].trim());
+                String name = row.length > 1 ? row[1].trim() : "";
+                if (name.isEmpty()) continue;
+                String group = idxGrp >= 0 && idxGrp < row.length ? row[idxGrp].trim() : "";
+                if (group.isEmpty()) group = "A";
+                int finalPos = rowOrdinal;
+                if (idxFinalPos >= 0 && idxFinalPos < row.length) {
+                    try {
+                        finalPos = Integer.parseInt(row[idxFinalPos].trim());
+                    } catch (NumberFormatException ignored) {}
+                }
+                pGroups.computeIfAbsent(pVal, k -> new java.util.ArrayList<>())
+                    .add(new MixedKODraw.Participant(name, group, pVal, finalPos));
             } catch (Exception e) {}
         }
         
         // Build groups based on Mix mode
-        java.util.List<java.util.List<String>> groupParticipants = new java.util.ArrayList<>();
-        java.util.List<int[]> groupPositionRanges = new java.util.ArrayList<>();
+        java.util.List<java.util.List<MixedKODraw.Participant>> groupParticipants = new java.util.ArrayList<>();
         java.util.List<String> groupTitles = new java.util.ArrayList<>();
         
         java.util.List<Integer> pValues = new java.util.ArrayList<>(pGroups.keySet());
         
         if (koModus == 5) {
             // Mix-Rounds 1:1 2:2 3:3 - each P value forms a group
-            int posStart = 1;
             for (int pVal : pValues) {
-                java.util.List<String> names = pGroups.get(pVal);
-                groupParticipants.add(names);
-                groupPositionRanges.add(new int[]{posStart, posStart + names.size() - 1});
+                groupParticipants.add(new java.util.ArrayList<>(pGroups.get(pVal)));
                 groupTitles.add("Mix P=" + pVal);
-                posStart += names.size();
             }
         } else if (koModus == 6) {
             // Mix-Rounds 1-2:1-2 3-4:3-4 - pairs of P values form groups
-            int posStart = 1;
             for (int i = 0; i < pValues.size(); i += 2) {
-                java.util.List<String> names = new java.util.ArrayList<>(pGroups.get(pValues.get(i)));
+                java.util.List<MixedKODraw.Participant> participants =
+                    new java.util.ArrayList<>(pGroups.get(pValues.get(i)));
                 int firstP = pValues.get(i);
                 int lastP = firstP;
                 if (i + 1 < pValues.size()) {
-                    names.addAll(pGroups.get(pValues.get(i + 1)));
+                    participants.addAll(pGroups.get(pValues.get(i + 1)));
                     lastP = pValues.get(i + 1);
                 }
-                groupParticipants.add(names);
-                groupPositionRanges.add(new int[]{posStart, posStart + names.size() - 1});
+                groupParticipants.add(participants);
                 groupTitles.add(firstP == lastP ? "Mix P=" + firstP : "Mix P=" + firstP + "-" + lastP);
-                posStart += names.size();
             }
         } else if (koModus == 7) {
             // Mix-Rounds 1-4:1-4 5-8:5-8 - groups of 4 P values
-            int posStart = 1;
             for (int i = 0; i < pValues.size(); i += 4) {
-                java.util.List<String> names = new java.util.ArrayList<>();
+                java.util.List<MixedKODraw.Participant> participants = new java.util.ArrayList<>();
                 int firstP = pValues.get(i);
                 int lastP = firstP;
                 for (int j = i; j < Math.min(i + 4, pValues.size()); j++) {
-                    names.addAll(pGroups.get(pValues.get(j)));
+                    participants.addAll(pGroups.get(pValues.get(j)));
                     lastP = pValues.get(j);
                 }
-                groupParticipants.add(names);
-                groupPositionRanges.add(new int[]{posStart, posStart + names.size() - 1});
+                groupParticipants.add(participants);
                 groupTitles.add(firstP == lastP ? "Mix P=" + firstP : "Mix P=" + firstP + "-" + lastP);
-                posStart += names.size();
             }
         }
         
-        // Create KOGroup objects, padding with Empty to next power of 2
+        // Create balanced KOGroup draws, padding with Empty to the next power of 2
+        int posStart = 1;
         for (int g = 0; g < groupParticipants.size(); g++) {
-            java.util.List<String> names = new java.util.ArrayList<>(groupParticipants.get(g));
-            int[] posRange = groupPositionRanges.get(g);
+            java.util.List<MixedKODraw.Participant> participants = groupParticipants.get(g);
+            int participantCount = participants.size();
             
-            // Pad to next power of 2
-            int n = 1;
-            while (n < names.size()) n *= 2;
-            while (names.size() < n) names.add("Empty");
+            int bracketSize = 1;
+            while (bracketSize < participantCount) bracketSize *= 2;
+            java.util.List<MixedKODraw.Participant> seeded =
+                MixedKODraw.seed(participants, bracketSize);
+            String[] names = new String[bracketSize];
+            for (int i = 0; i < bracketSize; i++) {
+                MixedKODraw.Participant participant = seeded.get(i);
+                names[i] = participant == null ? "Empty" : participant.name;
+            }
             
             String groupId = "G" + (g + 1);
-            String title = groupTitles.get(g);
-            KOGroup group = new KOGroup(groupId, title, posRange[0], posRange[1], names.toArray(new String[0]));
+            KOGroup group = new KOGroup(groupId, groupTitles.get(g), posStart,
+                posStart + participantCount - 1, names);
             koGroups.add(group);
+            posStart += participantCount;
         }
     }
     
@@ -1243,21 +1253,7 @@ public class KOFragment extends Fragment {
     
     // Get proper bracket seeding order for a power-of-2 size
     private int[] getBracketSeeding(int size) {
-        if (size == 2) return new int[]{0, 1};
-        
-        int[] seeds = new int[size];
-        seeds[0] = 0;
-        seeds[1] = 1;
-        
-        for (int round = 2; round <= size / 2; round *= 2) {
-            int[] temp = new int[round * 2];
-            for (int i = 0; i < round; i++) {
-                temp[i * 2] = seeds[i];
-                temp[i * 2 + 1] = round * 2 - 1 - seeds[i];
-            }
-            seeds = temp;
-        }
-        return seeds;
+        return MixedKODraw.bracketSeeding(size);
     }
     
     // Rebuild KOGroups directly from CSV lines (fallback when Merged is unavailable)
@@ -2325,7 +2321,7 @@ public class KOFragment extends Fragment {
         return "Empty";
     }
     
-    // Load FinalPos from Merged_backup.csv for tiebreaking in rankings
+    // Load FinalPos from Merged_backup.csv for seeding and ranking tiebreaks
     private java.util.Map<String, Integer> loadFinalPosFromMerged() {
         java.util.Map<String, Integer> nameToFinalPos = new java.util.HashMap<>();
         try {
@@ -2336,13 +2332,23 @@ public class KOFragment extends Fragment {
                 return nameToFinalPos;
             }
             java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(backupFile));
-            reader.readLine(); // Skip header
+            String headerLine = reader.readLine();
+            int idxFinalPos = -1;
+            if (headerLine != null) {
+                String[] header = headerLine.split(",", -1);
+                for (int i = 0; i < header.length; i++) {
+                    if (header[i].trim().equals("FinalPos")) {
+                        idxFinalPos = i;
+                        break;
+                    }
+                }
+            }
             String line;
             while ((line = reader.readLine()) != null) {
-                String[] parts = line.split(",");
-                if (parts.length >= 9) {
+                String[] parts = line.split(",", -1);
+                if (idxFinalPos >= 0 && parts.length > idxFinalPos && parts.length >= 2) {
                     String name = parts[1].trim();
-                    String finalPosStr = parts[8].trim();
+                    String finalPosStr = parts[idxFinalPos].trim();
                     if (!name.isEmpty() && !finalPosStr.isEmpty()) {
                         try {
                             int finalPos = Integer.parseInt(finalPosStr);
@@ -2355,6 +2361,7 @@ public class KOFragment extends Fragment {
         } catch (Exception e) {
             android.util.Log.w("KOFragment", "Could not load FinalPos from Merged: " + e.getMessage());
         }
+        copyRenamedPositions(nameToFinalPos);
         appendFallbackSeedPositions(nameToFinalPos);
         return nameToFinalPos;
     }
@@ -2473,45 +2480,49 @@ public class KOFragment extends Fragment {
             || token.equals("GFL") || token.equals("LFL") || token.equals("-");
     }
 
-    // Load P (pool position) values from Merged_backup.csv for Mix-Rounds position display
-    private java.util.Map<String, Integer> loadPFromMerged() {
-        java.util.Map<String, Integer> nameToP = new java.util.HashMap<>();
+    // Load group-prefixed P labels from Merged_backup.csv for Mix-Rounds display
+    private java.util.Map<String, String> loadMixedPositionLabelsFromMerged() {
+        java.util.Map<String, String> nameToPositionLabel = new java.util.HashMap<>();
         try {
             java.io.File filesDir = requireContext().getFilesDir();
             java.io.File backupFile = new java.io.File(filesDir, "Merged_backup.csv");
-            if (!backupFile.exists()) return nameToP;
+            if (!backupFile.exists()) return nameToPositionLabel;
             java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(backupFile));
             String headerLine = reader.readLine();
-            if (headerLine == null) { reader.close(); return nameToP; }
+            if (headerLine == null) { reader.close(); return nameToPositionLabel; }
             String[] header = headerLine.split(",");
-            int idxP = -1;
+            int idxP = -1, idxGrp = -1;
             for (int i = 0; i < header.length; i++) {
-                if (header[i].trim().equals("P")) { idxP = i; break; }
+                if (header[i].trim().equals("P")) idxP = i;
+                if (header[i].trim().equals("Grp")) idxGrp = i;
             }
-            if (idxP < 0) { reader.close(); return nameToP; }
+            if (idxP < 0) { reader.close(); return nameToPositionLabel; }
             String line;
             while ((line = reader.readLine()) != null) {
-                String[] parts = line.split(",");
+                String[] parts = line.split(",", -1);
                 if (parts.length > idxP && parts.length >= 2) {
                     String name = parts[1].trim();
                     String pStr = parts[idxP].trim();
                     if (!name.isEmpty() && !pStr.isEmpty()) {
                         try {
                             int pVal = Integer.parseInt(pStr);
-                            nameToP.put(name, pVal);
+                            String group = idxGrp >= 0 && idxGrp < parts.length
+                                ? parts[idxGrp].trim() : "";
+                            if (group.isEmpty()) group = "A";
+                            nameToPositionLabel.put(name, group + pVal);
                         } catch (Exception e) {}
                     }
                 }
             }
             reader.close();
         } catch (Exception e) {
-            android.util.Log.w("KOFragment", "Could not load P from Merged: " + e.getMessage());
+            android.util.Log.w("KOFragment", "Could not load group-prefixed P labels from Merged: " + e.getMessage());
         }
-        copyRenamedPositions(nameToP);
-        return nameToP;
+        copyRenamedPositions(nameToPositionLabel);
+        return nameToPositionLabel;
     }
 
-    private void copyRenamedPositions(java.util.Map<String, Integer> positions) {
+    private <T> void copyRenamedPositions(java.util.Map<String, T> positions) {
         originalNames.forEach((current, original) -> {
             if (positions.containsKey(original)) positions.put(current, positions.get(original));
         });
@@ -2650,10 +2661,6 @@ public class KOFragment extends Fragment {
                 matchBtn.setIncludeFontPadding(false);
                 matchBtn.setGravity(android.view.Gravity.CENTER);
                 matchBtn.setOnClickListener(v -> showMatchDialog(match, participantNames));
-                matchBtn.setOnLongClickListener(v -> {
-                    navigateToFinalPage();
-                    return true;
-                });
                 float ratio = (koRounds.size() <= 1) ? 0f : (float)r / (float)(koRounds.size() - 1);
                 int bgColor = interpolateColor(colorTop, colorBottom, ratio);
                 android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
@@ -3158,10 +3165,6 @@ public class KOFragment extends Fragment {
                     final Match finalMatch = match;
                     final String[] finalNames = participantNames;
                     matchBtn.setOnClickListener(v -> showMatchDialog(finalMatch, finalNames));
-                    matchBtn.setOnLongClickListener(v -> {
-                        navigateToFinalPage();
-                        return true;
-                    });
                     int losersBoxColor = brightenColor(treeColor, 0.25f);
                     android.graphics.drawable.GradientDrawable losersBg = new android.graphics.drawable.GradientDrawable();
                     losersBg.setCornerRadius(8 * density);
@@ -3239,10 +3242,6 @@ public class KOFragment extends Fragment {
             gfBg.setStroke((int)(1 * density), 0xFF888888);
             gfBtn.setBackground(gfBg);
             gfBtn.setOnClickListener(v -> showMatchDialog(grandFinalMatch, participantNames));
-            gfBtn.setOnLongClickListener(v -> {
-                navigateToFinalPage();
-                return true;
-            });
             
             android.graphics.Paint gfPaint = new android.graphics.Paint();
             gfPaint.setTextSize(textSizeSp * density);
@@ -3591,22 +3590,6 @@ public class KOFragment extends Fragment {
             return "Empty"; // Index out of bounds = empty slot
         } catch (Exception e) {}
         return ref;
-    }
-
-    // Navigate to Final page (dynamic index)
-    private void navigateToFinalPage() {
-        Activity activity = getActivity();
-        if (activity instanceof MainActivity) {
-            ((MainActivity) activity).navigateToFinalPage();
-        }
-    }
-    
-    // Navigate to previous page (KO -> Merged)
-    private void navigateToPreviousPage() {
-        Activity activity = getActivity();
-        if (activity instanceof MainActivity) {
-            ((MainActivity) activity).navigateToMergedPage();
-        }
     }
 
     private int resolvePopupButtonBaseColor(Button button) {
@@ -4172,12 +4155,14 @@ public class KOFragment extends Fragment {
         int colorTop = colorPair[0];
         int colorBottom = colorPair[1];
         
-        // Load position map: FinalPos for Quick KO, P for Mix-Rounds
-        final java.util.Map<String, Integer> nameToPosition;
+        // Load display labels: FinalPos for Quick KO, group-prefixed P for Mix-Rounds
+        final java.util.Map<String, String> nameToPositionLabel;
         if (koModus >= 5) {
-            nameToPosition = loadPFromMerged();
+            nameToPositionLabel = loadMixedPositionLabelsFromMerged();
         } else {
-            nameToPosition = loadFinalPosFromMerged();
+            nameToPositionLabel = new java.util.HashMap<>();
+            loadFinalPosFromMerged().forEach((name, position) ->
+                nameToPositionLabel.put(name, String.valueOf(position)));
         }
         
         // Determine screen width for layout
@@ -4243,7 +4228,7 @@ public class KOFragment extends Fragment {
             groupFrame.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             
-            renderGroupBracket(groupFrame, group, colorTop, colorBottom, boxHeightPx, smallSpacingPx, colWidthPx, density, nameToPosition);
+            renderGroupBracket(groupFrame, group, colorTop, colorBottom, boxHeightPx, smallSpacingPx, colWidthPx, density, nameToPositionLabel);
             
             groupContainer.addView(groupFrame);
             currentRow.addView(groupContainer);
@@ -4258,7 +4243,7 @@ public class KOFragment extends Fragment {
     private void renderGroupBracket(android.widget.FrameLayout frame, KOGroup group,
                                       int colorTop, int colorBottom,
                                       int boxHeightPx, int smallSpacingPx, int colWidthPx, float density,
-                                      java.util.Map<String, Integer> nameToPosition) {
+                                      java.util.Map<String, String> nameToPositionLabel) {
         if (group.rounds.isEmpty()) return;
         if (getContext() == null) return;
         
@@ -4293,23 +4278,23 @@ public class KOFragment extends Fragment {
                 }
                 if (p1Name == null) p1Name = "Empty";
                 if (p2Name == null) p2Name = "Empty";
-                int p1Pos = nameToPosition.getOrDefault(p1Name, 0);
-                int p2Pos = nameToPosition.getOrDefault(p2Name, 0);
+                String p1Pos = nameToPositionLabel.getOrDefault(p1Name, "");
+                String p2Pos = nameToPositionLabel.getOrDefault(p2Name, "");
                 String label;
                 if (match.score1 >= 0 && match.score2 >= 0) {
                     boolean p1Winner = match.score1 > match.score2;
                     boolean p2Winner = match.score2 > match.score1;
                     String p1Color = p1Winner ? "#1976D2" : "#D32F2F";
                     String p2Color = p2Winner ? "#1976D2" : "#D32F2F";
-                    String p1PosSpan = (p1Pos > 0) ? "<b><font color='" + p1Color + "'>" + p1Pos + "</font></b> " : "";
-                    String p2PosSpan = (p2Pos > 0) ? "<b><font color='" + p2Color + "'>" + p2Pos + "</font></b> " : "";
+                    String p1PosSpan = !p1Pos.isEmpty() ? "<b><font color='" + p1Color + "'>" + p1Pos + "</font></b> " : "";
+                    String p2PosSpan = !p2Pos.isEmpty() ? "<b><font color='" + p2Color + "'>" + p2Pos + "</font></b> " : "";
                     String p1NameSpan = "<font color='" + p1Color + "'>" + p1Name.toUpperCase() + "</font>";
                     String p2NameSpan = "<font color='" + p2Color + "'>" + p2Name.toUpperCase() + "</font>";
                     String resultSpan = "<b><font color='#222222'> " + match.score1 + ":" + match.score2 + "</font></b>";
                     label = p1PosSpan + p1NameSpan + " Vs " + p2PosSpan + p2NameSpan + resultSpan;
                 } else {
-                    String p1Label = (p1Pos > 0) ? "<b>" + p1Pos + "</b> " + p1Name.toUpperCase() : p1Name.toUpperCase();
-                    String p2Label = (p2Pos > 0) ? "<b>" + p2Pos + "</b> " + p2Name.toUpperCase() : p2Name.toUpperCase();
+                    String p1Label = !p1Pos.isEmpty() ? "<b>" + p1Pos + "</b> " + p1Name.toUpperCase() : p1Name.toUpperCase();
+                    String p2Label = !p2Pos.isEmpty() ? "<b>" + p2Pos + "</b> " + p2Name.toUpperCase() : p2Name.toUpperCase();
                     label = p1Label + " Vs " + p2Label + " <b>x:x</b>";
                 }
                 roundLabels.add(label);
