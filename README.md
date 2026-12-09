@@ -98,6 +98,9 @@ These screenshots show the development build of version 2.28; they are not scree
 11. [Quick KO](screenshots/11_KOquick.jpg)
 12. [Mixed KO](screenshots/12_KOmixed.jpg)
 13. [Results](screenshots/13_Result.jpg)
+14. [Entering results](screenshots/14_EnterResults.png)
+15. [Load QR source](screenshots/15_LoadQRsource.png)
+16. [CSV example](screenshots/16_CSVexample.png)
 
 ## Project Structure
 
@@ -223,3 +226,7 @@ Release builds use the fencer-with-epee icon on a dark blue (#001582) background
 ## Version
 
 Current release: **V2.27**; development version: **V2.28** on `development/2.28` — See [CHANGELOG.md](CHANGELOG.md) for full history.
+
+## Development
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the software structure, data model, algorithms, file formats, and rewrite guidance.
