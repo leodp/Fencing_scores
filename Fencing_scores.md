@@ -4,7 +4,7 @@
 
 <p class="cover-subtitle">A step-by-step guide to running a fencing pool, its knockout, and the final results</p>
 
-<p class="cover-version">Version 2.28 (development) — December 2026</p>
+<p class="cover-version">Version 2.29 (development) — December 2026</p>
 
 <!-- TOC -->
 ## Contents
@@ -50,7 +50,9 @@ A **video walk-through** of the app is available at <https://youtu.be/ATKSMz1K58
 
 ## 2. Key Ideas Before You Start
 
-**Pages.** The app is a row of pages that you move through by swiping: **Pool → Merged → KO → Final**, and then back to the pool. Swipe left for the next page and right for the previous one.
+**Pages.** The app is a row of pages that you move through by swiping: **Pool → Merged → KO → Final**. Swipe left for the next page and right for the previous one.
+
+> **Navigation limit:** There is no direct one-step jump between Final and Round. From Final, swipe back through KO and Merged to reach Round. From Round, swipe forward through Merged and KO to reach Final.
 
 - **Pool** (shown as `Round Nr: 1`): the pool sheet where you record the bouts.
 - **Merged**: the ranking table that becomes the seeding for the KO.

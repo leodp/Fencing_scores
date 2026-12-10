@@ -18,6 +18,10 @@
 
 package com.fencing.scores.ui;
 
+import com.fencing.scores.core.io.QrPayloadCodec;
+import com.fencing.scores.core.io.MergedCsvCodec;
+import com.fencing.scores.core.merged.MergedRanking;
+
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -61,9 +65,6 @@ import com.journeyapps.barcodescanner.ScanOptions;
 import androidx.activity.result.contract.ActivityResultContracts;
 import android.net.Uri;
 import android.provider.MediaStore;
-import java.io.ByteArrayOutputStream;
-import java.util.zip.GZIPOutputStream;
-import android.util.Base64;
 
 public class MergedFragment extends Fragment {
 
@@ -186,22 +187,7 @@ public class MergedFragment extends Fragment {
                 java.io.File backupFile = new java.io.File(filesDir, "Merged_backup.csv");
                 java.io.File temporaryBackupFile = new java.io.File(filesDir, "Merged_backup.csv.tmp");
                 try (java.io.FileWriter writer = new java.io.FileWriter(temporaryBackupFile, false)) {
-                    writer.write("Nr,Name,#,V,→,←,I,%,P,Grp,FinalPos\n");
-                    for (Row r : rows) {
-                        writer.write(
-                            r.nr + "," +
-                            (r.name != null ? r.name : "") + "," +
-                            r.matches + "," +
-                            r.victories + "," +
-                            r.given + "," +
-                            r.received + "," +
-                            r.index + "," +
-                            r.percent + "," +
-                            r.p + "," +
-                            (r.grp != null ? r.grp : "A") + "," +
-                            (r.finalPos != null ? r.finalPos : "") + "\n"
-                        );
-                    }
+                    writer.write(generateCsvData());
                 }
                 try {
                     java.nio.file.Files.move(temporaryBackupFile.toPath(), backupFile.toPath(),
@@ -414,6 +400,28 @@ public class MergedFragment extends Fragment {
             } else {
                 isMergedBackup = true;
             }
+            if (isMergedBackup) {
+                reader.close();
+                java.util.List<com.fencing.scores.core.merged.MergedRow> coreRows =
+                    MergedCsvCodec.parse(String.join("\n",
+                        java.nio.file.Files.readAllLines(
+                            backupFile.toPath(), java.nio.charset.StandardCharsets.UTF_8)));
+                java.util.List<Row> loadedRows = new java.util.ArrayList<>();
+                for (com.fencing.scores.core.merged.MergedRow coreRow : coreRows) {
+                    loadedRows.add(new Row(
+                        coreRow.nr, coreRow.name, coreRow.matches, coreRow.victories,
+                        coreRow.given, coreRow.received, coreRow.index, coreRow.percent,
+                        coreRow.p, coreRow.group, coreRow.finalPos));
+                }
+                rows.clear();
+                rows.addAll(loadedRows);
+                useCsvOnly = true;
+                renderRows();
+                android.widget.Toast.makeText(getContext(),
+                    "Restored from: " + backupFile.getAbsolutePath(),
+                    android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
             int idxMatches = -1, idxV = -1, idxGiven = -1, idxReceived = -1, idxIndex = -1, idxPercent = -1, idxP = -1, idxGrp = -1, idxFinalPos = -1;
             for (int i = 0; i < header.length; i++) {
                 sb.append("Header[").append(i).append("] = '").append(header[i]).append("'\n");
@@ -566,33 +574,19 @@ public class MergedFragment extends Fragment {
     }
 
     private void recalculatePFromPerformance() {
-        java.util.List<int[]> statsForRanking = new java.util.ArrayList<>();
+        java.util.List<MergedRanking.Standing> standings = new java.util.ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
             Row r = rows.get(i);
             if (r.name != null && !r.name.trim().isEmpty() && r.matches > 0) {
-                statsForRanking.add(new int[]{i, r.percent, r.index, r.given});
+                standings.add(new MergedRanking.Standing(i, r.percent, r.index, r.given, r.received));
             } else {
                 r.p = 0;
             }
         }
-
-        statsForRanking.sort((a, b) -> {
-            int cmp = Integer.compare(b[1], a[1]);
-            if (cmp != 0) return cmp;
-            cmp = Integer.compare(b[2], a[2]);
-            if (cmp != 0) return cmp;
-            return Integer.compare(b[3], a[3]);
-        });
-
-        int pos = 1;
-        for (int i = 0; i < statsForRanking.size(); i++) {
-            if (i > 0) {
-                int[] prev = statsForRanking.get(i - 1);
-                int[] curr = statsForRanking.get(i);
-                boolean same = curr[1] == prev[1] && curr[2] == prev[2] && curr[3] == prev[3];
-                if (!same) pos = i + 1;
-            }
-            rows.get(statsForRanking.get(i)[0]).p = pos;
+        java.util.Map<Integer, Integer> positions =
+            MergedRanking.performancePositionsByRow(standings);
+        for (java.util.Map.Entry<Integer, Integer> entry : positions.entrySet()) {
+            rows.get(entry.getKey()).p = entry.getValue();
         }
     }
 
@@ -1763,39 +1757,16 @@ public class MergedFragment extends Fragment {
                 r.finalPos = null; // Not ranked
             }
         }
-        // Sort by percent DESC, then index DESC, then given DESC, then received ASC
-        java.util.Collections.sort(toRank, new java.util.Comparator<Row>() {
-            public int compare(Row a, Row b) {
-                int cmp = Integer.compare(b.percent, a.percent);
-                if (cmp != 0) return cmp; // DESC: higher percent first
-                cmp = Integer.compare(b.index, a.index);
-                if (cmp != 0) return cmp; // DESC: higher index first
-                cmp = Integer.compare(b.given, a.given);
-                if (cmp != 0) return cmp; // DESC: higher given first
-                return Integer.compare(a.received, b.received); // ASC: lower received first
-            }
-        });
-
-        // Randomize complete ties and assign unique sequential FinalPos values.
-        java.util.Random random = new java.util.Random(System.nanoTime());
-        java.util.List<Row> randomized = new java.util.ArrayList<>();
-        for (int i = 0; i < toRank.size(); ) {
-            int j = i + 1;
-            while (j < toRank.size() &&
-                   toRank.get(j).percent == toRank.get(i).percent &&
-                   toRank.get(j).index == toRank.get(i).index &&
-                   toRank.get(j).given == toRank.get(i).given &&
-                   toRank.get(j).received == toRank.get(i).received) j++;
-            java.util.List<Row> tieBlock = new java.util.ArrayList<>(toRank.subList(i, j));
-            if (tieBlock.size() > 1) {
-                java.util.Collections.shuffle(tieBlock, random);
-            }
-            randomized.addAll(tieBlock);
-            i = j;
+        java.util.List<MergedRanking.Standing> standings = new java.util.ArrayList<>();
+        for (int i = 0; i < toRank.size(); i++) {
+            Row row = toRank.get(i);
+            standings.add(new MergedRanking.Standing(i, row.percent, row.index,
+                row.given, row.received));
         }
-        int pos = 1;
-        for (Row r : randomized) {
-            r.finalPos = pos++;
+        int[] finalPositions = MergedRanking.finalPositions(
+            standings, new java.util.Random(System.nanoTime()));
+        for (int i = 0; i < toRank.size(); i++) {
+            toRank.get(i).finalPos = finalPositions[i];
         }
         // Set all 0 FinalPos to null for consistency
         for (Row r : rows) {
@@ -1807,34 +1778,29 @@ public class MergedFragment extends Fragment {
     
     // Generate CSV data from current rows
     private String generateCsvData() {
-        StringBuilder sb = new StringBuilder();
-        // Header
-        sb.append("Nr,Name,#,V,→,←,I,%,P,Grp,FinalPos\n");
-        // Data rows
+        java.util.List<com.fencing.scores.core.merged.MergedRow> coreRows =
+            new java.util.ArrayList<>();
         for (Row r : rows) {
-            sb.append(r.nr).append(",");
-            sb.append(r.name != null ? r.name.replace(",", ";") : "").append(",");
-            sb.append(r.matches).append(",");
-            sb.append(r.victories).append(",");
-            sb.append(r.given).append(",");
-            sb.append(r.received).append(",");
-            sb.append(r.index).append(",");
-            sb.append(r.percent).append(",");
-            sb.append(r.p).append(",");
-            sb.append(r.grp != null ? r.grp : "A").append(",");
-            sb.append(r.finalPos != null ? r.finalPos : "").append("\n");
+            coreRows.add(new com.fencing.scores.core.merged.MergedRow(
+                r.nr,
+                r.name != null ? r.name.replace(",", ";") : "",
+                r.matches,
+                r.victories,
+                r.given,
+                r.received,
+                r.index,
+                r.percent,
+                r.p,
+                r.grp,
+                r.finalPos));
         }
-        return sb.toString();
+        return MergedCsvCodec.encode(coreRows);
     }
     
     // Compress string data using GZIP and encode as Base64
     private String compressData(String data) {
         try {
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            GZIPOutputStream gzos = new GZIPOutputStream(baos);
-            gzos.write(data.getBytes("UTF-8"));
-            gzos.close();
-            return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+            return QrPayloadCodec.encode(data);
         } catch (Exception e) {
             android.util.Log.e("MergedFragment", "Compression failed", e);
             return null;

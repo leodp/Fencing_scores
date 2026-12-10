@@ -17,6 +17,16 @@
  */
 package com.fencing.scores.ui;
 
+import com.fencing.scores.core.ko.MixedKODraw;
+import com.fencing.scores.core.model.KoMode;
+import com.fencing.scores.core.merged.MergedRow;
+import com.fencing.scores.core.merged.MergedTable;
+import com.fencing.scores.core.session.KoBackupContract;
+import com.fencing.scores.core.io.QrPayloadCodec;
+import com.fencing.scores.core.io.KoCsvCodec;
+import com.fencing.scores.core.ko.EmptyAutoAdvance;
+import com.fencing.scores.core.ko.KoRanking;
+
 import android.app.Activity;
 import android.content.DialogInterface;
 import android.content.Context;
@@ -985,8 +995,9 @@ public class KOFragment extends Fragment {
 
             // Mix-Rounds requires at least two Merged groups. If one group was removed,
             // automatically return to standard KO instead of keeping a mixed bracket.
-            if (koModus >= 5 && koModus <= 7
-                    && countDistinctMergedGroups() < 2) {
+            KoMode selectedMode = KoMode.fromId(koModus);
+            KoMode fallbackMode = selectedMode.fallbackForMergedGroups(countDistinctMergedGroups());
+            if (fallbackMode == KoMode.KO && selectedMode.isMixRounds()) {
                 koGroups.clear();
                 koRounds.clear();
                 losersRounds.clear();
@@ -1040,27 +1051,7 @@ public class KOFragment extends Fragment {
     }
     
     static int countDistinctMergedGroups(String[] header, java.util.List<String[]> rows) {
-        int idxGrp = -1;
-        if (header != null) {
-            for (int i = 0; i < header.length; i++) {
-                if (header[i].trim().equals("Grp")) {
-                    idxGrp = i;
-                    break;
-                }
-            }
-        }
-        if (idxGrp < 0) return 0;
-
-        java.util.Set<String> groups = new java.util.HashSet<>();
-        if (rows != null) {
-            for (String[] row : rows) {
-                if (row != null && idxGrp < row.length) {
-                    String group = row[idxGrp].trim();
-                    if (!group.isEmpty()) groups.add(group);
-                }
-            }
-        }
-        return groups.size();
+        return MergedTable.countDistinctGroups(header, rows);
     }
 
     private int countDistinctMergedGroups() {
@@ -1189,6 +1180,7 @@ public class KOFragment extends Fragment {
     private void buildMixRoundsGroups(java.util.List<String[]> mergedData) {
         mixedPositionLabels.clear();
         int idxP = -1, idxGrp = -1, idxFinalPos = -1;
+        String[] header = null;
         try {
             java.io.File filesDir = requireContext().getFilesDir();
             java.io.File mergedBackup = new java.io.File(filesDir, "Merged_backup.csv");
@@ -1196,7 +1188,7 @@ public class KOFragment extends Fragment {
             String headerLine = reader.readLine();
             reader.close();
             if (headerLine != null) {
-                String[] header = headerLine.split(",", -1);
+                header = headerLine.split(",", -1);
                 for (int i = 0; i < header.length; i++) {
                     if (header[i].trim().equals("P")) idxP = i;
                     if (header[i].trim().equals("Grp")) idxGrp = i;
@@ -1213,27 +1205,16 @@ public class KOFragment extends Fragment {
         }
         
         java.util.Map<Integer, java.util.List<MixedKODraw.Participant>> pGroups = new java.util.TreeMap<>();
-        int rowOrdinal = 0;
-        for (String[] row : mergedData) {
-            rowOrdinal++;
-            if (idxP >= row.length) continue;
-            try {
-                int pVal = Integer.parseInt(row[idxP].trim());
-                if (pVal == 0) continue; // Skip P=0 participants
-                String name = row.length > 1 ? row[1].trim() : "";
-                if (name.isEmpty()) continue;
-                String group = idxGrp >= 0 && idxGrp < row.length ? row[idxGrp].trim() : "";
-                if (group.isEmpty()) group = "A";
-                int finalPos = rowOrdinal;
-                if (idxFinalPos >= 0 && idxFinalPos < row.length) {
-                    try {
-                        finalPos = Integer.parseInt(row[idxFinalPos].trim());
-                    } catch (NumberFormatException ignored) {}
-                }
-                mixedPositionLabels.put(name, group + pVal);
-                pGroups.computeIfAbsent(pVal, k -> new java.util.ArrayList<>())
-                    .add(new MixedKODraw.Participant(name, group, pVal, finalPos));
-            } catch (Exception e) {}
+        java.util.Map<Integer, java.util.List<MergedRow>> corePGroups =
+            MergedTable.byP(header, mergedData);
+        for (java.util.Map.Entry<Integer, java.util.List<MergedRow>> entry : corePGroups.entrySet()) {
+            for (MergedRow row : entry.getValue()) {
+                mixedPositionLabels.put(row.name, row.group + row.p);
+                pGroups.computeIfAbsent(row.p, k -> new java.util.ArrayList<>())
+                    .add(new MixedKODraw.Participant(
+                        row.name, row.group, row.p,
+                        row.finalPos == null ? row.nr : row.finalPos));
+            }
         }
         
         // Build groups based on Mix mode
@@ -1413,199 +1394,67 @@ public class KOFragment extends Fragment {
     // Auto-advance Empty matches within a KOGroup
     private void autoAdvanceEmptyMatchesInGroup(KOGroup group) {
         if (group.rounds.isEmpty()) return;
-        
-        List<Match> firstRound = group.rounds.get(0);
-        for (int i = 0; i < firstRound.size(); i++) {
-            Match match = firstRound.get(i);
-            String p1Name = match.p1;
-            String p2Name = match.p2;
-            
-            boolean p1Empty = p1Name.equals("Empty");
-            boolean p2Empty = p2Name.equals("Empty");
-            
-            if (p1Empty && p2Empty) {
-                match.score1 = 0;
-                match.score2 = 0;
-                match.winner = "Empty";
-            } else if (p1Empty) {
-                match.score1 = 0;
-                match.score2 = 15;
-                match.winner = p2Name;
-            } else if (p2Empty) {
-                match.score1 = 15;
-                match.score2 = 0;
-                match.winner = p1Name;
+        java.util.List<java.util.List<com.fencing.scores.core.ko.KoMatch>> coreRounds =
+            new java.util.ArrayList<>();
+        for (java.util.List<Match> round : group.rounds) {
+            java.util.List<com.fencing.scores.core.ko.KoMatch> coreRound =
+                new java.util.ArrayList<>();
+            for (Match match : round) {
+                com.fencing.scores.core.ko.KoMatch coreMatch =
+                    new com.fencing.scores.core.ko.KoMatch(
+                        match.roundIdx, match.matchIdx, match.p1, match.p2);
+                coreMatch.score1 = match.score1;
+                coreMatch.score2 = match.score2;
+                coreMatch.winner = match.winner;
+                coreRound.add(coreMatch);
             }
-            
-            // Propagate winner to next round
-            if (match.winner != null && !match.winner.isEmpty() && group.rounds.size() > 1) {
-                List<Match> nextRound = group.rounds.get(1);
-                int nextMatchIdx = i / 2;
-                if (nextMatchIdx < nextRound.size()) {
-                    Match nextMatch = nextRound.get(nextMatchIdx);
-                    if (i % 2 == 0) {
-                        nextMatch.p1 = match.winner;
-                    } else {
-                        nextMatch.p2 = match.winner;
-                    }
-                }
-            }
+            coreRounds.add(coreRound);
         }
-        
-        // Continue propagating for subsequent rounds with auto-resolved matches
-        for (int r = 1; r < group.rounds.size(); r++) {
-            List<Match> round = group.rounds.get(r);
-            for (int i = 0; i < round.size(); i++) {
-                Match match = round.get(i);
-                boolean p1Empty = "Empty".equals(match.p1);
-                boolean p2Empty = "Empty".equals(match.p2);
-                
-                if (p1Empty && !p2Empty && match.p2 != null && !match.p2.startsWith("W")) {
-                    match.score1 = 0;
-                    match.score2 = 15;
-                    match.winner = match.p2;
-                } else if (!p1Empty && p2Empty && match.p1 != null && !match.p1.startsWith("W")) {
-                    match.score1 = 15;
-                    match.score2 = 0;
-                    match.winner = match.p1;
-                } else if (p1Empty && p2Empty) {
-                    match.score1 = 0;
-                    match.score2 = 0;
-                    match.winner = "Empty";
-                }
-                
-                // Propagate to next round
-                if (match.winner != null && !match.winner.isEmpty() && r + 1 < group.rounds.size()) {
-                    List<Match> nextRound = group.rounds.get(r + 1);
-                    int nextMatchIdx = i / 2;
-                    if (nextMatchIdx < nextRound.size()) {
-                        Match nextMatch = nextRound.get(nextMatchIdx);
-                        if (i % 2 == 0) {
-                            nextMatch.p1 = match.winner;
-                        } else {
-                            nextMatch.p2 = match.winner;
-                        }
-                    }
-                }
+        EmptyAutoAdvance.applyAllRounds(coreRounds, group.participants);
+        for (int r = 0; r < group.rounds.size(); r++) {
+            for (int m = 0; m < group.rounds.get(r).size(); m++) {
+                Match match = group.rounds.get(r).get(m);
+                com.fencing.scores.core.ko.KoMatch coreMatch =
+                    coreRounds.get(r).get(m);
+                match.p1 = coreMatch.participant1;
+                match.p2 = coreMatch.participant2;
+                match.score1 = coreMatch.score1;
+                match.score2 = coreMatch.score2;
+                match.winner = coreMatch.winner;
             }
         }
     }
 
     // Auto-advance all matches where one participant is 'Empty'
     private void autoAdvanceEmptyMatches(String[] participantNames) {
-        // Only auto-advance in the first round, but never overwrite p1/p2 in Round 1
-        if (koRounds.isEmpty() || koRounds.size() < 2) return;
-        List<Match> firstRound = koRounds.get(0);
-        List<Match> secondRound = koRounds.get(1);
-        for (int i = 0; i < firstRound.size(); i++) {
-            Match match = firstRound.get(i);
-            String p1 = match.p1;
-            String p2 = match.p2;
-            // Resolve numeric indices to actual names
-            String p1Name = getKOName(p1, participantNames);
-            String p2Name = getKOName(p2, participantNames);
-            int nextIdx = i / 2;
-            String winner = null;
-            
-            // Case 1: Both participants are Empty - set winner to "Empty"
-            if (p1Name.equals("Empty") && p2Name.equals("Empty")) {
-                match.score1 = 0;
-                match.score2 = 0;
-                match.winner = "Empty";
-                winner = "Empty";
+        if (koRounds.isEmpty()) return;
+        java.util.List<java.util.List<com.fencing.scores.core.ko.KoMatch>> coreRounds =
+            new java.util.ArrayList<>();
+        for (java.util.List<Match> round : koRounds) {
+            java.util.List<com.fencing.scores.core.ko.KoMatch> coreRound =
+                new java.util.ArrayList<>();
+            for (Match match : round) {
+                com.fencing.scores.core.ko.KoMatch coreMatch =
+                    new com.fencing.scores.core.ko.KoMatch(
+                        match.roundIdx, match.matchIdx, match.p1, match.p2);
+                coreMatch.score1 = match.score1;
+                coreMatch.score2 = match.score2;
+                coreMatch.winner = match.winner;
+                coreRound.add(coreMatch);
             }
-            // Case 2: One participant is Empty, the other wins 15:0
-            else if (!p1Name.equals("Empty") && p2Name.equals("Empty")) {
-                match.score1 = 15;
-                match.score2 = 0;
-                match.winner = p1Name;
-                winner = p1Name;
-            } else if (p1Name.equals("Empty") && !p2Name.equals("Empty")) {
-                match.score1 = 0;
-                match.score2 = 15;
-                match.winner = p2Name;
-                winner = p2Name;
-            }
-            // Case 3: Both are real participants - DO NOT propagate, wait for match result
-            
-            // Only propagate if there's a winner (from Empty match)
-            if (winner != null && nextIdx < secondRound.size()) {
-                Match nextMatch = secondRound.get(nextIdx);
-                if (i % 2 == 0 && nextMatch.p1.startsWith("W")) {
-                    nextMatch.p1 = winner;
-                } else if (i % 2 == 1 && nextMatch.p2.startsWith("W")) {
-                    nextMatch.p2 = winner;
-                }
-            }
+            coreRounds.add(coreRound);
         }
-        
-        // For later rounds, run multiple passes until no more changes
-        // This ensures cascading auto-advances (e.g., Round 2 enables Round 3)
-        boolean changed = true;
-        int maxPasses = koRounds.size(); // Safety limit
-        int pass = 0;
-        while (changed && pass < maxPasses) {
-            changed = false;
-            pass++;
-            for (int r = 1; r < koRounds.size(); r++) {
-                List<Match> currentRound = koRounds.get(r);
-                List<Match> nextRound = (r + 1 < koRounds.size()) ? koRounds.get(r + 1) : null;
-                for (int i = 0; i < currentRound.size(); i++) {
-                    Match match = currentRound.get(i);
-                    // Skip if already has a winner
-                    if (match.winner != null) continue;
-                    
-                    String p1 = match.p1;
-                    String p2 = match.p2;
-                    
-                    // Skip if either side still has unresolved W*/L* reference
-                    if ((p1.startsWith("W") || p1.startsWith("L")) || 
-                        (p2.startsWith("W") || p2.startsWith("L"))) {
-                        continue;
-                    }
-                    
-                    // Both sides are resolved names - check for Empty
-                    String p1Name = p1.equals("Empty") ? "Empty" : p1;
-                    String p2Name = p2.equals("Empty") ? "Empty" : p2;
-                    
-                    String winner = null;
-                    // Case 1: Both are Empty
-                    if (p1Name.equals("Empty") && p2Name.equals("Empty")) {
-                        match.score1 = 0;
-                        match.score2 = 0;
-                        match.winner = "Empty";
-                        winner = "Empty";
-                        changed = true;
-                    }
-                    // Case 2: One is Empty
-                    else if (p1Name.equals("Empty") && !p2Name.equals("Empty")) {
-                        match.score1 = 0;
-                        match.score2 = 15;
-                        match.winner = p2Name;
-                        winner = p2Name;
-                        changed = true;
-                    } else if (!p1Name.equals("Empty") && p2Name.equals("Empty")) {
-                        match.score1 = 15;
-                        match.score2 = 0;
-                        match.winner = p1Name;
-                        winner = p1Name;
-                        changed = true;
-                    }
-                    // Case 3: Both are real names - don't auto-advance
-                    
-                    // Propagate winner to next round
-                    if (winner != null && nextRound != null) {
-                        int nextIdx = i / 2;
-                        if (nextIdx < nextRound.size()) {
-                            Match nextMatch = nextRound.get(nextIdx);
-                            if (i % 2 == 0 && nextMatch.p1.startsWith("W")) {
-                                nextMatch.p1 = winner;
-                            } else if (i % 2 == 1 && nextMatch.p2.startsWith("W")) {
-                                nextMatch.p2 = winner;
-                            }
-                        }
-                    }
-                }
+        EmptyAutoAdvance.applyAllRounds(coreRounds, participantNames);
+        for (int r = 0; r < koRounds.size(); r++) {
+            for (int m = 0; m < koRounds.get(r).size(); m++) {
+                Match match = koRounds.get(r).get(m);
+                com.fencing.scores.core.ko.KoMatch coreMatch =
+                    coreRounds.get(r).get(m);
+                match.p1 = coreMatch.participant1;
+                match.p2 = coreMatch.participant2;
+                match.score1 = coreMatch.score1;
+                match.score2 = coreMatch.score2;
+                match.winner = coreMatch.winner;
             }
         }
     }
@@ -1763,7 +1612,11 @@ public class KOFragment extends Fragment {
                                 if (m.score1 > m.score2) winnerDisplay = p1Display;
                                 else if (m.score2 > m.score1) winnerDisplay = p2Display;
                             }
-                            writer.write(group.groupId+","+(r+1)+","+(m.matchIdx+1)+","+p1Display+","+(m.score1>=0?m.score1:"")+","+p2Display+","+(m.score2>=0?m.score2:"")+","+winnerDisplay+"\n");
+                            writer.write(KoCsvCodec.encodeMatchRow(new KoCsvCodec.MatchRow(
+                                group.groupId, r + 1, m.matchIdx + 1, p1Display,
+                                m.score1 >= 0 ? m.score1 : null,
+                                p2Display, m.score2 >= 0 ? m.score2 : null,
+                                winnerDisplay)) + "\n");
                         }
                     }
                 }
@@ -1782,7 +1635,11 @@ public class KOFragment extends Fragment {
                     } else if (m.score2 > m.score1) {
                         winnerDisplay = p2Display;
                     }
-                    writer.write("R1,"+(r+1)+","+(m.matchIdx+1)+","+p1Display+","+(m.score1>=0?m.score1:"")+","+p2Display+","+(m.score2>=0?m.score2:"")+","+winnerDisplay+"\n");
+                    writer.write(KoCsvCodec.encodeMatchRow(new KoCsvCodec.MatchRow(
+                        "R1", r + 1, m.matchIdx + 1, p1Display,
+                        m.score1 >= 0 ? m.score1 : null,
+                        p2Display, m.score2 >= 0 ? m.score2 : null,
+                        winnerDisplay)) + "\n");
                 }
             }
             
@@ -1803,7 +1660,11 @@ public class KOFragment extends Fragment {
                                     winnerDisplay = p2Display;
                                 }
                             }
-                            writer.write(tree.treeId+","+(r+1)+","+(m.matchIdx+1)+","+p1Display+","+(m.score1>=0?m.score1:"")+","+p2Display+","+(m.score2>=0?m.score2:"")+","+winnerDisplay+"\n");
+                            writer.write(KoCsvCodec.encodeMatchRow(new KoCsvCodec.MatchRow(
+                                tree.treeId, r + 1, m.matchIdx + 1, p1Display,
+                                m.score1 >= 0 ? m.score1 : null,
+                                p2Display, m.score2 >= 0 ? m.score2 : null,
+                                winnerDisplay)) + "\n");
                         }
                     }
                 }
@@ -1937,29 +1798,25 @@ public class KOFragment extends Fragment {
             finalRoundIndex = Math.max(0, koRounds.size() - 1);
         }
 
-        java.util.Map<String, Integer> mainLevel = new java.util.HashMap<>();
-        java.util.Map<String, Boolean> actuallyLost = new java.util.HashMap<>();
-        for (String name : allParticipants) {
-            mainLevel.put(name, 0);
-            actuallyLost.put(name, false);
-        }
-
+        java.util.List<java.util.List<com.fencing.scores.core.ko.KoMatch>> coreRounds =
+            new java.util.ArrayList<>();
         for (int r = 0; r <= finalRoundIndex && r < koRounds.size(); r++) {
+            java.util.List<com.fencing.scores.core.ko.KoMatch> coreRound =
+                new java.util.ArrayList<>();
             for (Match m : koRounds.get(r)) {
                 String p1Ref = resolveKORef(m.p1, koRounds, r);
                 String p2Ref = resolveKORef(m.p2, koRounds, r);
                 String p1Name = getKOName(p1Ref, participantNames);
                 String p2Name = getKOName(p2Ref, participantNames);
-
+                com.fencing.scores.core.ko.KoMatch coreMatch =
+                    new com.fencing.scores.core.ko.KoMatch(r, m.matchIdx, p1Name, p2Name);
+                coreMatch.score1 = m.score1;
+                coreMatch.score2 = m.score2;
                 String winner = getMatchWinner(m, participantNames, r);
-                if (winner == null || winner.equals("Empty") || !allParticipants.contains(winner)) continue;
-
-                mainLevel.put(winner, Math.max(mainLevel.getOrDefault(winner, 0), r + 1));
-                String loser = winner.equals(p1Name) ? p2Name : p1Name;
-                if (loser != null && !loser.equals("Empty") && allParticipants.contains(loser)) {
-                    actuallyLost.put(loser, true);
-                }
+                coreMatch.winner = winner;
+                coreRound.add(coreMatch);
             }
+            coreRounds.add(coreRound);
         }
 
         // Third-place result can break ties between semifinal losers when available.
@@ -1983,28 +1840,19 @@ public class KOFragment extends Fragment {
             }
         }
 
-        java.util.List<String> sorted = new java.util.ArrayList<>(allParticipants);
-        sorted.sort((a, b) -> {
-            int levelA = mainLevel.getOrDefault(a, 0);
-            int levelB = mainLevel.getOrDefault(b, 0);
-            if (levelA != levelB) return Integer.compare(levelB, levelA);
-
-            boolean lostA = actuallyLost.getOrDefault(a, false);
-            boolean lostB = actuallyLost.getOrDefault(b, false);
-            if (lostA != lostB) return lostA ? 1 : -1;
-
-            boolean thirdA = thirdPlaceOrder.containsKey(a);
-            boolean thirdB = thirdPlaceOrder.containsKey(b);
-            if (thirdA && thirdB) {
-                int cmpThird = Integer.compare(thirdPlaceOrder.get(a), thirdPlaceOrder.get(b));
-                if (cmpThird != 0) return cmpThird;
-            }
-
-            int posA = nameToFinalPos.getOrDefault(a, 999);
-            int posB = nameToFinalPos.getOrDefault(b, 999);
-            return Integer.compare(posA, posB);
-        });
-        rankings.addAll(sorted);
+        String thirdWinner = null;
+        String thirdLoser = null;
+        for (java.util.Map.Entry<String, Integer> entry : thirdPlaceOrder.entrySet()) {
+            if (entry.getValue() == 0) thirdWinner = entry.getKey();
+            if (entry.getValue() == 1) thirdLoser = entry.getKey();
+        }
+        rankings.addAll(KoRanking.rankStandard(
+            new java.util.ArrayList<>(allParticipants),
+            coreRounds,
+            nameToFinalPos,
+            thirdWinner,
+            thirdLoser,
+            name -> name));
 
         return rankings;
     }
@@ -2066,66 +1914,34 @@ public class KOFragment extends Fragment {
                 
                 int totalRounds = group.rounds.size();
                 int lastRoundIdx = totalRounds - 1;
-                
-                // Track: participant -> progress score
-                java.util.Map<String, Integer> progressScore = new java.util.HashMap<>();
-                // Track: participants who won a match (active, advanced to next round)
-                java.util.Set<String> activeWinners = new java.util.HashSet<>();
-                
-                // Initialize all participants as "active at round 0" (haven't played)
-                for (String name : allParticipants) {
-                    progressScore.put(name, 1); // 0*2 + 1 = 1 (active at round 0)
-                }
-                
+                java.util.List<java.util.List<com.fencing.scores.core.ko.KoMatch>> coreRounds =
+                    new java.util.ArrayList<>();
                 for (int r = 0; r < group.rounds.size(); r++) {
-                    for (Match m : group.rounds.get(r)) {
-                        String p1Name = m.p1;
-                        String p2Name = m.p2;
-                        if (r > 0) {
-                            p1Name = resolveGroupWinnerRef(m.p1, group, r);
-                            p2Name = resolveGroupWinnerRef(m.p2, group, r);
-                        }
-                        
-                        if (m.winner != null && !m.winner.isEmpty()) {
-                            String loser = m.winner.equals(p1Name) ? p2Name : p1Name;
-                            
-                            if (r == lastRoundIdx) {
-                                // Final match
-                                if (!m.winner.equals("Empty")) {
-                                    progressScore.put(m.winner, totalRounds * 2 + 1); // Final winner
-                                }
-                                if (loser != null && !loser.equals("Empty")) {
-                                    progressScore.put(loser, totalRounds * 2); // Final loser
-                                }
-                            } else {
-                                // Winner advances to round r+1
-                                if (!m.winner.equals("Empty")) {
-                                    progressScore.put(m.winner, (r + 1) * 2 + 1); // Active at round r+1
-                                    activeWinners.add(m.winner);
-                                }
-                                // Loser eliminated at round r
-                                if (loser != null && !loser.equals("Empty")) {
-                                    progressScore.put(loser, r * 2); // Eliminated at round r
-                                }
-                            }
-                        }
+                    java.util.List<com.fencing.scores.core.ko.KoMatch> coreRound =
+                        new java.util.ArrayList<>();
+                    for (Match match : group.rounds.get(r)) {
+                        String p1Name = r > 0
+                            ? resolveGroupWinnerRef(match.p1, group, r) : match.p1;
+                        String p2Name = r > 0
+                            ? resolveGroupWinnerRef(match.p2, group, r) : match.p2;
+                        com.fencing.scores.core.ko.KoMatch coreMatch =
+                            new com.fencing.scores.core.ko.KoMatch(r, match.matchIdx,
+                                p1Name, p2Name);
+                        coreMatch.score1 = match.score1;
+                        coreMatch.score2 = match.score2;
+                        coreMatch.winner = match.winner;
+                        coreRound.add(coreMatch);
                     }
+                    coreRounds.add(coreRound);
                 }
-                
-                // Sort all participants by progress score (descending), then FinalPos (ascending)
-                java.util.List<String> sortedAll = new java.util.ArrayList<>(allParticipants);
-                sortedAll.sort((a, b) -> {
-                    int scoreA = progressScore.getOrDefault(a, 1);
-                    int scoreB = progressScore.getOrDefault(b, 1);
-                    if (scoreA != scoreB) {
-                        return Integer.compare(scoreB, scoreA); // Higher score = better rank
-                    }
-                    // Same score: use FinalPos (lower = better)
-                    int posA = nameToFinalPos.getOrDefault(a, 999);
-                    int posB = nameToFinalPos.getOrDefault(b, 999);
-                    return Integer.compare(posA, posB);
-                });
-                
+                java.util.Map<String, Integer> progressScore =
+                    KoRanking.progressScores(coreRounds, allParticipants,
+                        name -> name);
+                java.util.List<String> sortedAll =
+                    KoRanking.rankParticipants(
+                        new java.util.ArrayList<>(allParticipants),
+                        progressScore,
+                        nameToFinalPos);
                 groupRankings.addAll(sortedAll);
             }
             
@@ -5441,11 +5257,7 @@ public class KOFragment extends Fragment {
     // Compress data using GZIP + Base64 for QR code
     private String compressKOData(String data) {
         try {
-            java.io.ByteArrayOutputStream byteStream = new java.io.ByteArrayOutputStream();
-            java.util.zip.GZIPOutputStream gzip = new java.util.zip.GZIPOutputStream(byteStream);
-            gzip.write(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            gzip.close();
-            return android.util.Base64.encodeToString(byteStream.toByteArray(), android.util.Base64.NO_WRAP);
+            return QrPayloadCodec.encode(data);
         } catch (Exception e) {
             android.util.Log.e("KOFragment", "Error compressing data: " + e.getMessage());
             return null;
@@ -5455,17 +5267,7 @@ public class KOFragment extends Fragment {
     // Decompress data from GZIP + Base64
     private String decompressKOData(String compressed) {
         try {
-            byte[] compressedBytes = android.util.Base64.decode(compressed, android.util.Base64.NO_WRAP);
-            java.io.ByteArrayInputStream byteStream = new java.io.ByteArrayInputStream(compressedBytes);
-            java.util.zip.GZIPInputStream gzip = new java.util.zip.GZIPInputStream(byteStream);
-            java.io.ByteArrayOutputStream outStream = new java.io.ByteArrayOutputStream();
-            byte[] buffer = new byte[1024];
-            int len;
-            while ((len = gzip.read(buffer)) != -1) {
-                outStream.write(buffer, 0, len);
-            }
-            gzip.close();
-            return outStream.toString(java.nio.charset.StandardCharsets.UTF_8.name());
+            return QrPayloadCodec.decode(compressed);
         } catch (Exception e) {
             android.util.Log.e("KOFragment", "Error decompressing data: " + e.getMessage());
             return null;
@@ -5494,20 +5296,11 @@ public class KOFragment extends Fragment {
     
     // Generate KO data CSV string for QR code (same format as backup)
     private static String packNames(String[] names) {
-        return android.util.Base64.encodeToString(new org.json.JSONArray(java.util.Arrays.asList(names))
-            .toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+        return KoBackupContract.packNames(names);
     }
 
     private static String[] unpackNames(String encoded) {
-        try {
-            org.json.JSONArray array = new org.json.JSONArray(new String(android.util.Base64.decode(encoded,
-                android.util.Base64.DEFAULT), java.nio.charset.StandardCharsets.UTF_8));
-            String[] names = new String[array.length()];
-            for (int i = 0; i < names.length; i++) names[i] = array.isNull(i) ? "" : array.getString(i);
-            return names;
-        } catch (org.json.JSONException e) {
-            throw new IllegalArgumentException("Invalid KO roster", e);
-        }
+        return KoBackupContract.unpackNames(encoded);
     }
 
     private String snapshotRoster() {
@@ -5565,7 +5358,10 @@ public class KOFragment extends Fragment {
                         if (m.score1 >= 0 && m.score2 >= 0) {
                             winner = (m.score1 > m.score2) ? p1 : (m.score2 > m.score1 ? p2 : "");
                         }
-                        csv.append(group.groupId+","+(r+1)+","+(m.matchIdx+1)+","+p1+","+(m.score1>=0?m.score1:"")+","+p2+","+(m.score2>=0?m.score2:"")+","+winner+"\n");
+                        csv.append(KoCsvCodec.encodeMatchRow(new KoCsvCodec.MatchRow(
+                            group.groupId, r + 1, m.matchIdx + 1, p1,
+                            m.score1 >= 0 ? m.score1 : null,
+                            p2, m.score2 >= 0 ? m.score2 : null, winner))).append('\n');
                     }
                 }
             }
@@ -5576,7 +5372,10 @@ public class KOFragment extends Fragment {
                 String p1 = m.p1;
                 String p2 = m.p2;
                 String winner = (m.score1 > m.score2) ? p1 : (m.score2 > m.score1 ? p2 : "");
-                csv.append("R1,"+(r+1)+","+(m.matchIdx+1)+","+p1+","+(m.score1>=0?m.score1:"")+","+p2+","+(m.score2>=0?m.score2:"")+","+winner+"\n");
+                csv.append(KoCsvCodec.encodeMatchRow(new KoCsvCodec.MatchRow(
+                    "R1", r + 1, m.matchIdx + 1, p1,
+                    m.score1 >= 0 ? m.score1 : null,
+                    p2, m.score2 >= 0 ? m.score2 : null, winner))).append('\n');
             }
         }
         
@@ -5593,7 +5392,10 @@ public class KOFragment extends Fragment {
                         if (m.score1 >= 0 && m.score2 >= 0) {
                             winner = (m.score1 > m.score2) ? p1 : (m.score2 > m.score1 ? p2 : "");
                         }
-                        csv.append(tree.treeId+","+(r+1)+","+(m.matchIdx+1)+","+p1+","+(m.score1>=0?m.score1:"")+","+p2+","+(m.score2>=0?m.score2:"")+","+winner+"\n");
+                        csv.append(KoCsvCodec.encodeMatchRow(new KoCsvCodec.MatchRow(
+                            tree.treeId, r + 1, m.matchIdx + 1, p1,
+                            m.score1 >= 0 ? m.score1 : null,
+                            p2, m.score2 >= 0 ? m.score2 : null, winner))).append('\n');
                     }
                 }
             }
@@ -5748,20 +5550,11 @@ public class KOFragment extends Fragment {
         boolean hasMetaLine = false;
         
         // Parse metadata line
-        for (String line : lines) {
-            if (line.startsWith("#META,")) {
-                hasMetaLine = true;
-                String[] parts = line.split(",");
-                if (parts.length >= 3) {
-                    koSize = Integer.parseInt(parts[1].trim());
-                    repechageEnabled = Boolean.parseBoolean(parts[2].trim());
-                }
-                if (parts.length >= 4) {
-                    try { restoredModus = Integer.parseInt(parts[3].trim()); } catch (Exception e) {}
-                }
-                break;
-            }
-        }
+        KoBackupContract.Metadata metadata = KoBackupContract.parseMetadata(lines);
+        hasMetaLine = metadata.foundMeta;
+        koSize = metadata.koSize;
+        repechageEnabled = metadata.repechage;
+        restoredModus = metadata.mode;
 
         if (!hasMetaLine) {
             koSize = inferKOSlotCountFromImportedLines(lines);
@@ -5856,39 +5649,25 @@ public class KOFragment extends Fragment {
             if (koGroups.isEmpty()) rebuildGroupsFromCsvLines(lines);
             if (!koGroups.isEmpty()) {
                 // Apply match data from lines to groups
-                for (String line : lines) {
-                    if (line.startsWith("#") || line.startsWith("Tree,")) continue;
-                    String[] parts = line.split(",", -1);
-                    if (parts.length < 7) continue;
-                    
-                    String groupId = parts[0].trim();
-                    int roundIdx, matchIdx;
-                    try {
-                        roundIdx = Integer.parseInt(parts[1].trim()) - 1;
-                        matchIdx = Integer.parseInt(parts[2].trim()) - 1;
-                    } catch (Exception e) { continue; }
-                    
-                    String p1 = parts[3];
-                    String score1Str = parts[4];
-                    String p2 = parts[5];
-                    String score2Str = parts[6];
-                    
-                    int s1 = -1, s2 = -1;
-                    try { if (!score1Str.isEmpty()) s1 = Integer.parseInt(score1Str); } catch (Exception e) {}
-                    try { if (!score2Str.isEmpty()) s2 = Integer.parseInt(score2Str); } catch (Exception e) {}
-                    
+                for (KoCsvCodec.MatchRow row : KoCsvCodec.parseMatchRows(lines)) {
+                    String groupId = row.treeId;
+                    int roundIdx = row.roundIndex - 1;
+                    int matchIdx = row.matchIndex - 1;
+                    int s1 = row.score1 == null ? -1 : row.score1;
+                    int s2 = row.score2 == null ? -1 : row.score2;
+
                     for (KOGroup group : koGroups) {
                         if (group.groupId.equals(groupId)) {
                             if (roundIdx >= 0 && roundIdx < group.rounds.size()) {
                                 List<Match> round = group.rounds.get(roundIdx);
                                 if (matchIdx >= 0 && matchIdx < round.size()) {
                                     Match m = round.get(matchIdx);
-                                    m.p1 = p1;
-                                    m.p2 = p2;
+                                    m.p1 = row.participant1;
+                                    m.p2 = row.participant2;
                                     m.score1 = s1;
                                     m.score2 = s2;
-                                    if (s1 > s2) m.winner = p1;
-                                    else if (s2 > s1) m.winner = p2;
+                                    if (s1 > s2) m.winner = row.participant1;
+                                    else if (s2 > s1) m.winner = row.participant2;
                                 }
                             }
                             break;

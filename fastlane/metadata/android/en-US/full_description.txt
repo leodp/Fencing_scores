@@ -28,7 +28,7 @@ KEY FEATURES:
 • Per-round automatic backups
 
 🎨 User-Friendly Design
-• Intuitive swipe navigation between tournament stages
+• Intuitive swipe navigation between adjacent tournament stages
 • Color-coded interfaces
 • Customizable participant themes
 • Responsive layout for all device sizes

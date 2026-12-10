@@ -1,18 +1,14 @@
 package com.fencing.scores.ui;
 
 import com.fencing.scores.ScoresViewModel;
+import com.fencing.scores.core.io.QrPayloadCodec;
 import com.fencing.scores.ui.MergedFragment.Row;
 
 import java.io.BufferedReader;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.Reader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
-import java.util.zip.GZIPInputStream;
 
 /** Fully decoded, detached rows; the caller decides whether to replace or add. */
 final class MergedImport {
@@ -24,9 +20,8 @@ final class MergedImport {
     }
 
     static MergedImport decodeQr(String payload) throws IOException {
-        byte[] bytes = Base64.getDecoder().decode(payload);
-        try (Reader reader = new InputStreamReader(new GZIPInputStream(new ByteArrayInputStream(bytes)),
-                StandardCharsets.UTF_8.newDecoder())) {
+        String decoded = QrPayloadCodec.decode(payload);
+        try (Reader reader = new java.io.StringReader(decoded)) {
             return decode(reader, true);
         }
     }

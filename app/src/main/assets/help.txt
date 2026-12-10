@@ -29,10 +29,9 @@ OVERVIEW ACTIONS -------------------------------------------------
 
 # Fencing Scores App - Actions Reference
 
-## Pages (circular navigation)
-**Rounds1..RoundsN → Merged → KO → Final → Rounds1 (N = 1..5)**
+## Pages (linear navigation)
+**Rounds1..RoundsN → Merged → KO → Final (N = 1..5)**
 
-## Navigation (All Pages)
 Swipe left  : Next page
 Swipe right : Previous page
 

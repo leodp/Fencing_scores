@@ -1,5 +1,10 @@
 package com.fencing.scores.ui;
 
+import com.fencing.scores.core.ko.MixedKODraw;
+import com.fencing.scores.core.merged.MergedRow;
+import com.fencing.scores.core.merged.MergedTable;
+import com.fencing.scores.core.model.KoMode;
+
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -10,6 +15,32 @@ import java.util.Map;
 import static org.junit.Assert.*;
 
 public class MixedKODrawTest {
+    @Test
+    public void koModeFallbackOnlyAppliesToMixRoundsWithOneGroup() {
+        assertEquals(KoMode.KO, KoMode.MIX_1_TO_1.fallbackForMergedGroups(1));
+        assertEquals(KoMode.MIX_1_TO_2, KoMode.MIX_1_TO_2.fallbackForMergedGroups(2));
+        assertEquals(KoMode.QUICK_1_TO_4, KoMode.QUICK_1_TO_4.fallbackForMergedGroups(1));
+        assertEquals(KoMode.KO, KoMode.fromId(99));
+        assertEquals(5, KoMode.MIX_1_TO_1.id);
+    }
+
+    @Test
+    public void mergedTableMapsPAndGroupDataWithoutAndroidDependencies() {
+        String[] header = {"Nr", "Name", "#", "V", "→", "←", "I", "%", "P", "Grp", "FinalPos"};
+        List<String[]> rows = new ArrayList<>();
+        rows.add(new String[]{"1", "Alice", "", "", "", "", "", "", "1", "A", "3"});
+        rows.add(new String[]{"2", "Bob", "", "", "", "", "", "", "1", "B", "4"});
+        rows.add(new String[]{"3", "Carol", "", "", "", "", "", "", "2", "A", "5"});
+
+        Map<Integer, List<MergedRow>> byP = MergedTable.byP(header, rows);
+        assertEquals(2, byP.size());
+        assertEquals(2, byP.get(1).size());
+        assertEquals("A", byP.get(1).get(0).group);
+        assertEquals("Bob", byP.get(1).get(1).name);
+        assertEquals(Integer.valueOf(5), byP.get(2).get(0).finalPos);
+        assertEquals(2, MergedTable.countDistinctGroups(header, rows));
+    }
+
     @Test
     public void mergedGroupCountRequiresAtLeastTwoDistinctGroups() {
         String[] header = {"Nr", "Name", "#", "V", "→", "←", "I", "%", "P", "Grp", "FinalPos"};

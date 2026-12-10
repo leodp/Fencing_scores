@@ -1,4 +1,4 @@
-package com.fencing.scores.ui;
+package com.fencing.scores.core.ko;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -9,24 +9,40 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-final class MixedKODraw {
-    static final class Participant {
-        final String name;
-        final String group;
-        final int p;
-        final int finalPos;
+public final class MixedKODraw {
+    public static final class Participant {
+        public final String name;
+        public final String group;
+        public final int p;
+        public final int finalPos;
 
-        Participant(String name, String group, int p, int finalPos) {
+        public Participant(String name, String group, int p, int finalPos) {
             this.name = name;
             this.group = group;
             this.p = p;
             this.finalPos = finalPos;
         }
+
+        public String getName() {
+            return name;
+        }
+
+        public String getGroup() {
+            return group;
+        }
+
+        public int getP() {
+            return p;
+        }
+
+        public int getFinalPos() {
+            return finalPos;
+        }
     }
 
     private MixedKODraw() {}
 
-    static int[] bracketSeeding(int size) {
+    public static int[] bracketSeeding(int size) {
         if (size <= 1) return new int[]{0};
         if (size == 2) return new int[]{0, 1};
 
@@ -42,7 +58,7 @@ final class MixedKODraw {
         return seeds;
     }
 
-    static List<Participant> seed(List<Participant> participants, int bracketSize) {
+    public static List<Participant> seed(List<Participant> participants, int bracketSize) {
         if (participants.size() > bracketSize) {
             throw new IllegalArgumentException("Bracket is smaller than the participant list");
         }

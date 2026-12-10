@@ -1,0 +1,3 @@
+Version 2.29 improves KO stability and rewrites tournament logic into reusable core components.
+
+Merged edits no longer change an active KO snapshot unless Reload is pressed. Mix-Rounds falls back to standard KO when only one Merged group remains. QR, CSV, backup, ranking, and Empty-bye handling are more consistent and compatible.

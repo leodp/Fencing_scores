@@ -17,6 +17,8 @@
  */
 
 package com.fencing.scores.ui;
+
+import com.fencing.scores.core.io.QrPayloadCodec;
 import android.content.Intent;
 import android.Manifest;
 import android.content.pm.PackageManager;
@@ -2110,11 +2112,7 @@ public class RoundFragment extends Fragment {
     // Compress data using GZIP + Base64 for QR code
     private String compressRoundData(String data) {
         try {
-            java.io.ByteArrayOutputStream byteStream = new java.io.ByteArrayOutputStream();
-            java.util.zip.GZIPOutputStream gzip = new java.util.zip.GZIPOutputStream(byteStream);
-            gzip.write(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            gzip.close();
-            return android.util.Base64.encodeToString(byteStream.toByteArray(), android.util.Base64.NO_WRAP);
+            return QrPayloadCodec.encode(data);
         } catch (Exception e) {
             android.util.Log.e("RoundFragment", "Error compressing data: " + e.getMessage());
             return null;
@@ -2124,17 +2122,7 @@ public class RoundFragment extends Fragment {
     // Decompress data from GZIP + Base64
     private String decompressRoundData(String compressed) {
         try {
-            byte[] compressedBytes = android.util.Base64.decode(compressed, android.util.Base64.NO_WRAP);
-            java.io.ByteArrayInputStream byteStream = new java.io.ByteArrayInputStream(compressedBytes);
-            java.util.zip.GZIPInputStream gzip = new java.util.zip.GZIPInputStream(byteStream);
-            java.io.ByteArrayOutputStream outStream = new java.io.ByteArrayOutputStream();
-            byte[] buffer = new byte[1024];
-            int len;
-            while ((len = gzip.read(buffer)) != -1) {
-                outStream.write(buffer, 0, len);
-            }
-            gzip.close();
-            return outStream.toString(java.nio.charset.StandardCharsets.UTF_8.name());
+            return QrPayloadCodec.decode(compressed);
         } catch (Exception e) {
             android.util.Log.e("RoundFragment", "Error decompressing data: " + e.getMessage());
             return null;

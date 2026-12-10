@@ -18,6 +18,8 @@
 
 package com.fencing.scores;
 
+import com.fencing.scores.core.session.SessionContract;
+
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Environment;
@@ -46,7 +48,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             File documentsDir = new File(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "");
             if (!documentsDir.exists()) documentsDir.mkdirs();
-            File crashFile = new File(documentsDir, "CRASH.txt");
+            File crashFile = new File(documentsDir, SessionContract.CRASH_MARKER_FILE);
             android.util.Log.d("MainActivity", "checkAndHandleCrashFile: file exists=" + crashFile.exists() + ", path=" + crashFile.getAbsolutePath());
             if (crashFile.exists()) {
                 // Show warning and delete file - this means app crashed last time
@@ -98,35 +100,6 @@ public class MainActivity extends AppCompatActivity {
         // Enable ViewPager2 native swipe (works better with scrollable content)
         viewPager.setUserInputEnabled(true);
         
-        // Circular navigation: wrap around at edges (Final -> Round, Round -> Final)
-        // Use GestureDetector to detect flings at edge pages
-        android.view.GestureDetector edgeFlingDetector = new android.view.GestureDetector(this, 
-            new android.view.GestureDetector.SimpleOnGestureListener() {
-                @Override
-                public boolean onFling(android.view.MotionEvent e1, android.view.MotionEvent e2, 
-                                       float velocityX, float velocityY) {
-                    if (e1 == null || e2 == null) return false;
-                    
-                    int currentPage = viewPager.getCurrentItem();
-                    float diffX = e2.getX() - e1.getX();
-                    float threshold = 100; // minimum swipe distance
-                    float velocityThreshold = 100; // minimum velocity
-                    int lastPage = pagerAdapter.getItemCount() - 1;
-                    
-                    // On Final page, swipe left (forward) -> wrap to first Round page.
-                    if (currentPage == lastPage && diffX < -threshold && Math.abs(velocityX) > velocityThreshold) {
-                        viewPager.setCurrentItem(0, true);
-                        return true;
-                    }
-                    // On first Round page, swipe right (backward) -> wrap to Final page.
-                    if (currentPage == 0 && diffX > threshold && Math.abs(velocityX) > velocityThreshold) {
-                        viewPager.setCurrentItem(lastPage, true);
-                        return true;
-                    }
-                    return false;
-                }
-            });
-
         scoresViewModel.getNrRounds().observe(this, roundsValue -> {
             int rounds = roundsValue != null ? roundsValue : 1;
             int current = viewPager.getCurrentItem();
@@ -155,14 +128,9 @@ public class MainActivity extends AppCompatActivity {
             viewPager.setCurrentItem(Math.max(0, Math.min(target, maxPage)), false);
         });
         
-        // Attach gesture detector to ViewPager2's internal RecyclerView
+        // Configure ViewPager2 edge behavior without wrapping between Final and Round.
         View recyclerView = viewPager.getChildAt(0);
         if (recyclerView != null) {
-            recyclerView.setOnTouchListener((v, event) -> {
-                edgeFlingDetector.onTouchEvent(event);
-                return false; // Don't consume - let ViewPager2 handle normally
-            });
-            
             // Reduce touch slop for more responsive page swiping
             // Nested ScrollViews compete with ViewPager2; halving the slop makes page swipes easier to trigger
             if (recyclerView instanceof androidx.recyclerview.widget.RecyclerView) {
@@ -296,7 +264,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             File documentsDir = new File(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "");
             if (!documentsDir.exists()) documentsDir.mkdirs();
-            File crashFile = new File(documentsDir, "CRASH.txt");
+            File crashFile = new File(documentsDir, SessionContract.CRASH_MARKER_FILE);
             FileWriter writer = new FileWriter(crashFile, false);
             writer.write(new java.util.Date().toString());
             writer.close();
@@ -309,7 +277,7 @@ public class MainActivity extends AppCompatActivity {
     private void deleteCrashFile() {
         try {
             File documentsDir = new File(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "");
-            File crashFile = new File(documentsDir, "CRASH.txt");
+            File crashFile = new File(documentsDir, SessionContract.CRASH_MARKER_FILE);
             boolean existed = crashFile.exists();
             boolean deleted = false;
             if (existed) {

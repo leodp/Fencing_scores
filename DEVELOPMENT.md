@@ -2,7 +2,7 @@
 
 This guide describes how the app is organized from a programming perspective: structures, data sets, algorithms, filters, file formats, persistence, and platform dependencies. Use it for maintenance, extensions, and partial or complete rewrites.
 
-It describes the code as of version 2.28 (`versionCode 18`). For user-facing behavior, see [README.md](README.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
+It describes the code as of version 2.29 (`versionCode 19`). For user-facing behavior, see [README.md](README.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -59,15 +59,12 @@ app/src/main/
   res/                         Icons, colors, themes, near-empty layouts
 app/src/debug/                 Debug icon/resources (red background)
 app/src/test/                  Unit tests (MergedImportTest, MixedKODrawTest)
-KO/, txt/                      Working copies of assets — NOT used by the build
-                               (KO/ also keeps the old ko_h*.json repechage drafts and the mapping sheet)
 fastlane/metadata/android/     F-Droid/Play store texts, changelogs, screenshots
 metadata/com.fencing.scores.yml  F-Droid build recipe copy
 screenshots/                   README screenshots
-docs/                          Historical reports and a Neo4j structure graph
 ```
 
-> The build only packages `app/src/main/assets`. Edit assets there; the root `KO/` and `txt/` folders are reference copies and can drift (keep `txt/help.txt` in sync with `assets/help.txt` by copying it).
+> The build only packages `app/src/main/assets`. Edit Help, bout-order, and bracket definitions there.
 
 ---
 
@@ -86,7 +83,7 @@ docs/                          Historical reports and a Neo4j structure graph
 
 - Stable item IDs: rounds `1000 + index`, Merged `2000`, KO `2001`, Final `2002`.
 - When `nrRounds` changes, `MainActivity` replaces the adapter and keeps the user on the logically equivalent page.
-- Circular navigation: a fling past Final goes to Rounds1 and vice versa (gesture detector on the pager's `RecyclerView`). The pager touch slop is halved by reflection so page swipes compete better with nested scrolling.
+- Linear adjacent-page navigation: swipe through Round, Merged, KO, and Final one page at a time. Final and Round are not adjacent and have no direct one-step jump.
 - Navigation helpers: `navigateToRoundPage`, `navigateToMergedPage`, `navigateToKOPage`, `navigateToFinalPage`.
 
 ### 3.2 State ownership
@@ -431,7 +428,7 @@ Lifecycle:
 
 | Concern | Android implementation | Portable replacement idea |
 |---|---|---|
-| Page navigation | `ViewPager2` + `FragmentStateAdapter`, edge flings | Tabs/stack with the same page order |
+| Page navigation | `ViewPager2` + `FragmentStateAdapter`, adjacent swipes | Tabs/stack with the same page order |
 | Shared state | `ViewModel` + `LiveData` | Observable model / store |
 | Tables and brackets | Programmatic `TableLayout`, `TextView`, `EditText`, custom drawing | Grid/canvas widgets |
 | Dialogs and toasts | `AlertDialog`, `Toast` | Modal dialogs, notifications |
@@ -455,7 +452,7 @@ Already platform-independent: `MixedKODraw` and most of `MergedImport` (it depen
 - **CSV robustness**: no quoting; parsing uses `split(",")`; some writers use the platform default charset (UTF-8 on Android).
 - **Randomness**: complete ties in Merged P and FinalPos are shuffled.
 - **Implicit contracts**: KO depends on the Merged backup file and column names; Final depends on the KO request flag.
-- **Two copies of assets**: root `KO/` and `txt/` versus `app/src/main/assets`.
+- **Unused root asset copies removed**: `KO/` and `txt/` duplicate copies are not part of the build; runtime assets are maintained only under `app/src/main/assets`.
 
 ---
 
@@ -477,32 +474,110 @@ Recommended regression assets when changing behavior:
 
 ---
 
-## 13. Guidance for Partial or Total Rewrites
+## 13. Partial and Total Rewrite Architecture
 
-### 13.1 Suggested layering
+The Android-independent rewrite foundations are implemented under
+`app/src/main/java/com/fencing/scores/core`. The package boundaries below describe the current
+architecture, not planned work.
+
+### 13.1 Implemented layering
 
 ```
 core (pure Java, no Android)
-  model        Participant, RoundMatrix, MergedRow, Match, Tree, Group, KoMode
-  rounds       stats, P ranking, sorting, bout-order suggestions
-  merged       aggregation, grouping/collapse rules, P per group, FinalPos
-  ko           bracket loading, repechage generation, propagation, Empty handling,
-               Mix/Quick grouping, ranking per mode
-  io           CSV/QR codecs (Round, Merged, KO, Final), GZIP+Base64
-  session      backup/restore contract, crash marker, clean-exit policy
-platform (Android / desktop / iOS)
-  pages, dialogs, file pickers, QR rendering and scanning, storage paths
+  model
+    RoundMatrix and KoMode
+  rounds
+    RoundStats, shared P ranking keys and ordered round rankings
+  merged
+    MergedRow, MergedTable, P/Grp grouping, performance ranks, FinalPos
+  ko
+    MixedKODraw, KoReference, EmptyAutoAdvance, KoRanking
+  io
+    RoundCsvCodec, MergedCsvCodec, KoCsvCodec, QrPayloadCodec
+  session
+    KoBackupContract, SessionContract
+
+platform (Android)
+  pages and fragments, dialogs, file pickers, QR camera/rendering,
+  Android storage, lifecycle cleanup, and UI rendering
 ```
 
-### 13.2 Suggested order
+### 13.2 Implemented core components
 
-1. Move pure logic out of fragments into `core` with unit tests, keeping file formats byte-compatible.
-2. Make KO read Merged rows through a `core` API instead of parsing the backup file directly (keep writing the file for recovery).
-3. Replace duplicated comparators, CSV writers, palettes, and QR helpers with shared code.
-4. Split `KOFragment` into rendering, interaction, and the `core.ko` engine.
-5. Build new front ends (for example, JavaFX for Windows/Linux) on top of `core`.
+- `core.model.KoMode` preserves mode numbers 0..7 and identifies standard, repechage, Quick KO,
+  and Mix-Rounds modes. It also provides the one-group fallback from Mix-Rounds to standard KO.
+- `core.model.RoundMatrix` provides a defensive copy of bout-score matrices.
+- `core.rounds.RoundRanking` and `RoundStats` implement Round bout statistics and shared P ranking
+  behavior: percent, then index, then touches given.
+- `core.merged.MergedTable` provides named-column lookup, distinct `Grp` counting, and P grouping.
+- `core.merged.MergedRanking` implements Merged performance P positions and unique `FinalPos`
+  ordering with tie blocks randomized consistently with the existing Android behavior.
+- `core.ko.MixedKODraw` contains Mixed-KO bracket seeding and cross-group mixing.
+- `core.ko.KoReference` resolves participant slots and winner/loser references.
+- `core.ko.EmptyAutoAdvance` implements first-round Empty/bye advancement.
+- `core.ko.KoRanking` implements progress-score ranking and FinalPos tie-breaking for KO modes.
+- `core.io.RoundCsvCodec`, `MergedCsvCodec`, and `KoCsvCodec` preserve the Round, Merged, and KO
+  CSV headers and match-row fields. `KoCsvCodec` is used when restoring group match results.
+- `core.io.QrPayloadCodec` is the shared GZIP+Base64 implementation used by Round, Merged, and KO.
+- `core.session.KoBackupContract` owns `#META`, `#ROSTER`, `#ALIAS`, `#GROUP`, `#POS`,
+  Roster JSON/Base64 packing, and backup filenames.
+- `core.session.SessionContract` owns CRASH.txt, Round/Merged/KO backup names, and clean-exit
+  backup suppression policy.
 
-### 13.3 Compatibility invariants to preserve
+### 13.3 Android integration status
+
+The Android UI remains the platform presentation and storage layer:
+
+- `RoundFragment` uses `QrPayloadCodec` and shared core ranking foundations.
+- `MergedFragment` uses `QrPayloadCodec`, `MergedTable`, and `MergedRanking` for P/FinalPos work.
+- `KOFragment` uses `KoMode`, `MixedKODraw`, `MergedTable`, `KoCsvCodec`,
+  `QrPayloadCodec`, `KoBackupContract`, and KO ranking/position helpers.
+- `MainActivity` uses `SessionContract` for the crash marker and clean-exit state.
+- Bracket rendering, dialogs, file pickers, QR cameras, Android storage, ViewPager lifecycle,
+  and UI observers remain intentionally platform-specific.
+
+The large-fragment split is partial rather than complete: `KOFragment`, `MergedFragment`, and
+`RoundFragment` still contain Android interaction and rendering code. Their pure logic has been
+extracted and shared where it can preserve behavior without introducing Android dependencies.
+
+### 13.4 Compatibility validation implemented
+
+Unit tests cover:
+
+- Defensive copying and `[i][j]` matrix semantics.
+- Shared Rounds P ranking and complete-tie behavior.
+- Merged performance P positions and unique tie-randomized FinalPos values.
+- Distinct Merged group counting and P/Grp/FinalPos mapping.
+- Mixed-KO seeding, winner/loser references, and Empty byes.
+- KO backup metadata, Roster encoding, and KO match-row CSV fields.
+- GZIP+Base64 QR payload round trips.
+- Round, Merged, and KO CSV headers/fields and session backup filenames.
+
+### 13.5 Future Linux and Windows desktop implementation
+
+A Linux or Windows Java desktop application is now substantially easier to implement because
+ranking, tournament grouping, KO seeding and propagation, CSV/QR codecs, and backup metadata
+are available as Android-independent core packages.
+
+- Use JavaFX or another desktop Java UI toolkit for the Windows/Linux presentation layer.
+- Share `core` directly between Android and desktop builds instead of duplicating tournament rules.
+- Add desktop implementations of file selection, storage paths, QR rendering/scanning, and session
+  persistence behind platform interfaces.
+- Keep Android storage names and backup formats compatible: `Fencing_backup.csv`,
+  `Fencing_backup_R<N>.csv`, `Merged_backup.csv`, `KO_backup.csv`, and `CRASH.txt`.
+- Keep QR payload compatibility as `Base64(GZIP(UTF-8 text))`; the rendered caption remains outside
+  the payload.
+- Add desktop-focused integration tests for file dialogs/storage, page navigation, and QR camera
+  fallback behavior, while retaining the existing JVM core tests.
+- Split `KOFragment`, `MergedFragment`, and `RoundFragment` into rendering, interaction, and core
+  engine boundaries before adding another large front end.
+- Prefer a shared desktop/Android application service layer rather than launching Android classes
+  from a desktop process.
+
+The desktop implementation should consume the existing core APIs first and only introduce
+platform adapters for UI, filesystem, QR devices, and application lifecycle.
+
+### 13.6 Compatibility invariants to preserve
 
 - Matrix semantics: `[i][j]` = touches of i against j; `-1` = not fought; no draws.
 - Ranking keys and tie rules for P (shared ranks in Rounds; unique ranks in Merged).

@@ -1,5 +1,25 @@
 # Changelog
 
+## [V2.29 - 2026-12-10] (Development)
+
+### Rewrite and Compatibility
+- Added Android-independent core packages for models, Round and Merged ranking, KO seeding and propagation, CSV/QR codecs, and backup/session contracts.
+- Moved Mixed-KO seeding, Merged P/Grp/FinalPos grouping, winner/loser references, Empty byes, KO ranking, and mode fallback logic behind core APIs.
+- Unified GZIP+Base64 QR payload handling across Round, Merged, and KO pages.
+- Unified KO backup metadata and Roster encoding for `#META`, `#ROSTER`, `#ALIAS`, `#GROUP`, and `#POS` records.
+- Added shared Round, Merged, and KO CSV parsing/encoding helpers while preserving existing headers and file fields.
+- Centralized backup filenames, `CRASH.txt`, and clean-exit backup suppression policy.
+- Updated DEVELOPMENT.md Chapter 13 to document the implemented partial rewrite architecture and remaining Android UI boundaries.
+
+### Stability and Validation
+- KO participant names and position labels remain stable after Merged edits until KO Reload is pressed.
+- Invalid Mix-Rounds reloads now return to standard KO when only one Merged group remains.
+- Added unit coverage for matrix semantics, shared P rankings, Merged FinalPos ties, KO seeding and byes, CSV fields, QR payloads, backup metadata, and session filenames.
+- Preserved the existing Android UI, storage names, QR formats, and KO backup compatibility while introducing the core APIs.
+
+### Development Status
+- Prepared for version 2.29 development builds; this section is not an official release.
+
 ## [V2.28 - 2026-12-01] (Development)
 
 ### Knockout Draws and Results
@@ -20,6 +40,10 @@
 
 ### Documentation
 - Added DEVELOPMENT.md, a developer guide covering structure, data model, algorithms, file formats, persistence, and rewrite guidance; removed the superseded DebugExtend.md working notes.
+
+### Verification
+- Unit tests passed for 2.28.
+- Debug APK assembly passed and the APK signature was verified.
 
 ### Code Cleanup
 - Removed unreachable code without changing app behavior: the original single-page matrix implementation in `MainActivity`, the unused `MergedActivity` and its layout, the unused `fragment_round.xml` layout, an orphaned crash-flag cleanup in the Merged page, the never-used KO Grand Final fields, and the unused `ko_h*.json` repechage assets.

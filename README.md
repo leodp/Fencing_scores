@@ -11,7 +11,7 @@ A comprehensive Android application for managing fencing tournament scores, from
 Version 2.27 (`versionCode 17`) is the current official release on [`main`](https://github.com/leodp/Fencing_scores/tree/main). Tagged releases are available from GitHub Releases; F-Droid discovers tagged releases automatically from this repository.
 
 ### Development Version
-Version 2.28 (`versionCode 18`) is under development on the `development/2.28` branch and is not an official release.
+Version 2.29 (`versionCode 19`) is under development and is not an official release.
 
 ### GitHub Releases
 Download the latest APK directly from [GitHub Releases](https://github.com/leodp/Fencing_scores/releases)
@@ -25,7 +25,7 @@ See [Building the Project](#building-the-project) section below.
 
 ## Features
 
-- **Dynamic Tournament Flow**: Rounds1..RoundsN (1..5) → Merged → KO → Final
+- **Dynamic Tournament Flow**: Rounds1..RoundsN (1..5) → Merged → KO → Final, using adjacent swipes
 - **Matrix-based pool scoring**: Track bout results between participants
 - **Merged rankings**: Combine results from multiple pools
 - **Knockout bracket**: Standard or repechage elimination brackets
@@ -83,11 +83,10 @@ See [Building the Project](#building-the-project) section below.
 - 3-column final rankings display
 - Filters empty/placeholder entries
 - SAVE button for CSV export
-- Long-press to return to Round page
 
-## Screenshots — Development Version 2.28
+## Screenshots — Development Version 2.29
 
-These screenshots show the development build of version 2.28; they are not screenshots of the current official release.
+These screenshots show the development build of version 2.29; they are not screenshots of the current official release.
 
 1. [Round 1](screenshots/01_Round1.jpg)
 2. [Rounds help](screenshots/02_RoundsHelp.jpg)
@@ -130,11 +129,6 @@ Fencing_scores/
 │           ├── help.txt
 │           ├── BoutOrder.txt
 │           └── ko_*.json
-├── KO/
-│   └── ko_*.json, ko_h*.json
-├── txt/
-│   ├── help.txt
-│   └── BoutOrder.txt
 ├── build.gradle
 ├── gradle.properties
 ├── gradlew
@@ -174,8 +168,8 @@ The generated APKs will be located at:
 
 ## Navigation
 
-- **Swipe left/right**: Navigate between pages in order Round → Merged → KO → Final → Round
-- **Long-press** on Final page: Jump directly to Round page
+- **Swipe left/right**: Navigate between adjacent pages in order Round → Merged → KO → Final
+- **No direct jump**: Final to Round and Round to Final are not possible in one step. Use the intermediate pages.
 
 ## Button Colors
 
@@ -228,7 +222,7 @@ Release builds use the fencer-with-epee icon on a dark blue (#001582) background
 
 ## Version
 
-Current release: **V2.27**; development version: **V2.28** on `development/2.28` — See [CHANGELOG.md](CHANGELOG.md) for full history.
+Current release: **V2.27**; development version: **V2.29** — See [CHANGELOG.md](CHANGELOG.md) for full history.
 
 ## Development
 
