@@ -1,5 +1,7 @@
 This app is used to log & calculate the results of a small fencing tournament, with possibility to repeat the same pools in up to 5 rounds and merge results from distinct ones KO matches are offered with various combination modes
 
+For a video walk-through of the app watch https://youtu.be/ATKSMz1K58s
+
 INTERACTION:
 ------------
 When launching the app you are presented the pools page. You can interact with it quite intuitively.

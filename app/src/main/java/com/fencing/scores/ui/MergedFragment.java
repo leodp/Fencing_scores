@@ -382,17 +382,6 @@ public class MergedFragment extends Fragment {
         return root;
     }
     
-    @Override
-    public void onDestroy() {
-        super.onDestroy();
-        // Remove crash file on normal exit
-        try {
-            java.io.File filesDir = requireContext().getFilesDir();
-            java.io.File crashFile = new java.io.File(filesDir, "crash_detected.flag");
-            if (crashFile.exists()) crashFile.delete();
-        } catch (Exception e) { /* ignore */ }
-    }
-
     // Placeholder for RESTORE button action
     private void restoreData() {
         // android.util.Log.v("MergedFragment", "restoreData() called");

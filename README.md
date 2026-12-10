@@ -16,6 +16,10 @@ Version 2.28 (`versionCode 18`) is under development on the `development/2.28` b
 ### GitHub Releases
 Download the latest APK directly from [GitHub Releases](https://github.com/leodp/Fencing_scores/releases)
 
+### Use guides
+Find a pdf use guide in the GitHub project pages given above
+For a video walk-through of the app watch https://youtu.be/ATKSMz1K58s
+
 ### Build from Source
 See [Building the Project](#building-the-project) section below.
 
@@ -96,11 +100,10 @@ These screenshots show the development build of version 2.28; they are not scree
 9. [KO](screenshots/09_KO.jpg)
 10. [Repechage](screenshots/10_Repechage.jpg)
 11. [Quick KO](screenshots/11_KOquick.jpg)
-12. [Mixed KO](screenshots/12_KOmixed.jpg)
+12. [Mixed KO](screenshots/12_KOmixed.png)
 13. [Results](screenshots/13_Result.jpg)
-14. [Entering results](screenshots/14_EnterResults.png)
-15. [Load QR source](screenshots/15_LoadQRsource.png)
-16. [CSV example](screenshots/16_CSVexample.png)
+14. [Load QR source](screenshots/15_LoadQRsource.png)
+15. [CSV example](screenshots/16_CSVexample.png)
 
 ## Project Structure
 
@@ -228,5 +231,7 @@ Release builds use the fencer-with-epee icon on a dark blue (#001582) background
 Current release: **V2.27**; development version: **V2.28** on `development/2.28` — See [CHANGELOG.md](CHANGELOG.md) for full history.
 
 ## Development
+
+See [Fencing_scores.md](Fencing_scores.md) for the user guide (printable PDF: [Fencing_scores_User_Guide.pdf](Fencing_scores_User_Guide.pdf), rebuilt with `python tools/build_user_guide_pdf.py`).
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the software structure, data model, algorithms, file formats, and rewrite guidance.

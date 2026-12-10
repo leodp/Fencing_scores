@@ -42,7 +42,6 @@ app/src/main/
   java/com/fencing/scores/
     MainActivity.java          Host activity, page navigation, crash flag, round recovery
     ScoresViewModel.java       Shared state for Rounds pages and Final rankings
-    MergedActivity.java        Unused (not in the manifest)
     ui/
       MainPagerAdapter.java    Page list: Rounds1..N, Merged, KO, Final
       RoundFragment.java       Pool matrix (one instance per round)
@@ -57,18 +56,18 @@ app/src/main/
     help.txt                   Text of the Rounds Help dialog
     BoutOrder.txt              Suggested bout orders for pools of 4..12+
     KO/ko_8..ko_128.json       Main-bracket definitions
-    KO/ko_h8..ko_h128.json     Legacy repechage definitions (not read at runtime)
   res/                         Icons, colors, themes, near-empty layouts
 app/src/debug/                 Debug icon/resources (red background)
 app/src/test/                  Unit tests (MergedImportTest, MixedKODrawTest)
 KO/, txt/                      Working copies of assets — NOT used by the build
+                               (KO/ also keeps the old ko_h*.json repechage drafts and the mapping sheet)
 fastlane/metadata/android/     F-Droid/Play store texts, changelogs, screenshots
 metadata/com.fencing.scores.yml  F-Droid build recipe copy
 screenshots/                   README screenshots
 docs/                          Historical reports and a Neo4j structure graph
 ```
 
-> The build only packages `app/src/main/assets`. Edit assets there; the root `KO/` and `txt/` folders are reference copies and can drift (for example, `txt/help.txt` differs from `assets/help.txt`).
+> The build only packages `app/src/main/assets`. Edit assets there; the root `KO/` and `txt/` folders are reference copies and can drift (keep `txt/help.txt` in sync with `assets/help.txt` by copying it).
 
 ---
 
@@ -414,7 +413,6 @@ All internal files are in `Context.getFilesDir()` unless noted.
 | `Fencing_backup_R<k>.csv` | Round k (k = 1..5) | Round restore, `detectRoundCountFromBackups` | Round CSV |
 | `Merged_backup.csv` (+`.tmp`) | Merged, atomic replace | Merged restore, **KO** | Merged CSV |
 | `KO_backup.csv` (+`.tmp`) | KO, atomic replace | KO restore at startup or RESTORE | KO CSV |
-| `fencing_config.json` | Legacy code in `MainActivity` | `MainActivity.loadColorConfig` | Legacy color index, not used by the fragments |
 | `Documents/CRASH.txt` (external app files) | `MainActivity.onStart` | `MainActivity.onCreate` | Marker of an unclean exit |
 
 Lifecycle:
@@ -451,10 +449,9 @@ Already platform-independent: `MixedKODraw` and most of `MergedImport` (it depen
 
 ## 11. Known Technical Debt and Pitfalls
 
-- **Large classes**: `KOFragment` (~5.8k lines), `RoundFragment` (~2.4k), `MergedFragment` (~2k) mix UI, domain logic, persistence, and I/O.
-- **Dead code**: `MainActivity` still contains the original single-page matrix implementation (`createHeaderRow`, `updateMatrix`, `showHelpDialog`, `restoreFromCSV`, color config, …), which is unreachable from the lifecycle. `MergedActivity` is unused. `losersRounds`, `grandFinalMatch`, and `thirdPlaceMatch` in KO are legacy compatibility fields.
-- **Unused assets**: `ko_h*.json` are never read; repechage trees are generated in code.
-- **Duplicated logic**: ranking comparators, CSV writers, QR compression, color palettes, and rounded-button helpers are repeated per fragment. The fragments share the palette order `gold/coral, light blue/violet, light yellow/khaki, pale green/yellow-green, gray, cyan/green`; legacy `MainActivity` uses a different order.
+- **Large classes**: `KOFragment` (~5.7k lines), `RoundFragment` (~2.4k), `MergedFragment` (~2k) mix UI, domain logic, persistence, and I/O.
+- **Removed dead code (2.28)**: the original single-page matrix implementation and color-config file in `MainActivity`, the unused `MergedActivity` and its layout, the unused `fragment_round.xml` layout, the orphaned `crash_detected.flag` cleanup in `MergedFragment`, the never-instantiated KO Grand Final / third-place fields, and the unused `ko_h*.json` assets. `losersRounds` in KO is **not** dead: it is a per-column view of all repechage trees used by propagation and rendering.
+- **Duplicated logic**: ranking comparators, CSV writers, QR compression, color palettes, and rounded-button helpers are repeated per fragment. The fragments share the palette order `gold/coral, light blue/violet, light yellow/khaki, pale green/yellow-green, gray, cyan/green`.
 - **CSV robustness**: no quoting; parsing uses `split(",")`; some writers use the platform default charset (UTF-8 on Android).
 - **Randomness**: complete ties in Merged P and FinalPos are shuffled.
 - **Implicit contracts**: KO depends on the Merged backup file and column names; Final depends on the KO request flag.
@@ -503,8 +500,7 @@ platform (Android / desktop / iOS)
 2. Make KO read Merged rows through a `core` API instead of parsing the backup file directly (keep writing the file for recovery).
 3. Replace duplicated comparators, CSV writers, palettes, and QR helpers with shared code.
 4. Split `KOFragment` into rendering, interaction, and the `core.ko` engine.
-5. Remove the dead code listed in section 11.
-6. Build new front ends (for example, JavaFX for Windows/Linux) on top of `core`.
+5. Build new front ends (for example, JavaFX for Windows/Linux) on top of `core`.
 
 ### 13.3 Compatibility invariants to preserve
 

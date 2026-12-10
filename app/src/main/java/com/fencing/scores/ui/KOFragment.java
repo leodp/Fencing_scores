@@ -199,11 +199,9 @@ public class KOFragment extends Fragment {
     }
     
     private List<List<Match>> koRounds = new ArrayList<>(); // Main bracket
-    private List<List<Match>> losersRounds = new ArrayList<>(); // Legacy losers bracket (kept for compatibility)
+    private List<List<Match>> losersRounds = new ArrayList<>(); // Repechage matches grouped by display column (rebuilt from allRepechageTrees)
     private RepechageTree mainTree = null; // Main tree with all sub-trees for repechage
     private java.util.List<RepechageTree> allRepechageTrees = new ArrayList<>(); // Flat list of all trees
-    private Match grandFinalMatch = null; // Grand Final: Main winner vs Losers winner
-    private Match thirdPlaceMatch = null; // Third place match (for repechage)
     private boolean koRepechage = false;
     private int koModus = 0; // 0=KO, 1=KO+Repechage, 2=Quick1:2, 3=Quick1-4, 4=Quick1-8, 5=Mix1:1, 6=Mix1-2:1-2, 7=Mix1-4:1-4
     private static final String[] KO_MODUS_LABELS = {
@@ -219,6 +217,8 @@ public class KOFragment extends Fragment {
     // Multi-tree data for Quick KO and Mix-Rounds modes
     private java.util.List<KOGroup> koGroups = new ArrayList<>(); // Each group is a separate mini KO bracket
     private String[] koParticipantNames = null; // Local copy of participant names for KO (to avoid affecting RoundFragment)
+    private final java.util.Map<String, String> mixedPositionLabels = new java.util.HashMap<>();
+    private final java.util.Map<String, Integer> quickFinalPositionLabels = new java.util.HashMap<>();
     private final java.util.Map<String, String> originalNames = new java.util.HashMap<>();
     private int koNrPart = 0; // Local copy of participant count
     private ScoresViewModel scoresViewModel;
@@ -287,6 +287,7 @@ public class KOFragment extends Fragment {
     
     // Load participant names from Merged_backup.csv into local koParticipantNames
     private void loadParticipantNamesFromMerged() {
+        quickFinalPositionLabels.clear();
         try {
             java.io.File filesDir = requireContext().getFilesDir();
             java.io.File mergedBackup = new java.io.File(filesDir, "Merged_backup.csv");
@@ -313,6 +314,12 @@ public class KOFragment extends Fragment {
                 String[] tokens = line.split(",", -1);
                 if (tokens.length >= 2 && !tokens[1].trim().isEmpty()) {
                     validParticipants.add(tokens);
+                    if (idxFinalPos >= 0 && idxFinalPos < tokens.length) {
+                        try {
+                            int finalPos = Integer.parseInt(tokens[idxFinalPos].trim());
+                            quickFinalPositionLabels.put(tokens[1].trim(), finalPos);
+                        } catch (Exception ignored) {}
+                    }
                 }
             }
             reader.close();
@@ -451,6 +458,9 @@ public class KOFragment extends Fragment {
         // SAVE button: save KO results to CSV in Downloads
         saveBtn.setOnClickListener(v -> saveKOToCSV());
 
+        // Snapshot the current KO roster once. Later Merged edits must not affect
+        // the existing KO tree unless RELOAD is pressed explicitly.
+        if (koParticipantNames == null) loadParticipantNamesFromMerged();
         if (koRounds.isEmpty() && koGroups.isEmpty()) restoreKOBackup(false);
         renderKOTable(koBoxLayout);
         
@@ -458,6 +468,15 @@ public class KOFragment extends Fragment {
     }
     
     // Setup the KO Modus Spinner with entries, disabling Mix-Rounds if only 1 participant has P=1
+    private void setKOModusSelection(int position) {
+        koModus = position;
+        koRepechage = (position == 1);
+        if (modusSpinnerRef != null) {
+            modusSpinnerRef.setOnItemSelectedListener(null);
+            setupModusSpinner(modusSpinnerRef, koBoxLayoutRef);
+        }
+    }
+
     private void setupModusSpinner(Spinner spinner, LinearLayout koBoxLayout) {
         // Check if Mix-Rounds should be enabled
         boolean mixEnabled = isMixRoundsAvailable();
@@ -531,8 +550,6 @@ public class KOFragment extends Fragment {
                 losersRounds.clear();
                 allRepechageTrees.clear();
                 mainTree = null;
-                grandFinalMatch = null;
-                thirdPlaceMatch = null;
                 
                 // For modes >= 2, always try to load from Merged (even first time)
                 if (position >= 2) {
@@ -563,12 +580,15 @@ public class KOFragment extends Fragment {
             
             String[] header = headerLine.split(",");
             int idxP = -1;
+            int idxGrp = -1;
             for (int i = 0; i < header.length; i++) {
-                if (header[i].trim().equals("P")) { idxP = i; break; }
+                if (header[i].trim().equals("P")) idxP = i;
+                if (header[i].trim().equals("Grp")) idxGrp = i;
             }
             if (idxP < 0) { reader.close(); return false; }
             
             int countP1 = 0;
+            java.util.Set<String> mergedGroups = new java.util.HashSet<>();
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] tokens = line.split(",", -1);
@@ -577,21 +597,24 @@ public class KOFragment extends Fragment {
                         int pVal = Integer.parseInt(tokens[idxP].trim());
                         if (pVal == 1) countP1++;
                     } catch (Exception e) {}
+                    if (idxGrp >= 0 && idxGrp < tokens.length) {
+                        String group = tokens[idxGrp].trim();
+                        if (!group.isEmpty()) mergedGroups.add(group);
+                    }
                 }
             }
             reader.close();
+            if (idxGrp >= 0) return mergedGroups.size() >= 2 && countP1 > 1;
             return countP1 > 1;
         } catch (Exception e) {
             return false;
         }
     }
 
-    // Load KO tree from JSON asset (ko_8.json or ko_h8.json)
+    // Load KO main bracket from JSON asset (ko_8.json .. ko_128.json)
     private void loadKOTree(int nrPart, boolean repechage) {
         koRounds.clear();
         losersRounds.clear();
-        grandFinalMatch = null;
-        thirdPlaceMatch = null;
         
         // Calculate next power of two >= nrPart
         int N = 1;
@@ -599,7 +622,7 @@ public class KOFragment extends Fragment {
         int koSize = N;
         
         // Always load main bracket from regular KO file
-        String jsonFile = getKOJsonFile(koSize, false); // Use regular KO file for main bracket
+        String jsonFile = getKOJsonFile(koSize);
         if (jsonFile == null) {
             Toast.makeText(getContext(), "KO tree not available for " + koSize + " participants", Toast.LENGTH_LONG).show();
             return;
@@ -678,11 +701,8 @@ public class KOFragment extends Fragment {
         // Build repechage sub-trees recursively using new naming convention
         buildRepechageSubTreesNew(mainTree, totalParticipants, "");
         
-        // Populate legacy losersRounds for backward compatibility
+        // Populate losersRounds (column view of all repechage trees)
         rebuildLosersRoundsFromRepechageTrees();
-        
-        grandFinalMatch = null;
-        thirdPlaceMatch = null;
         
         android.util.Log.d("KOFragment", "Repechage trees initialized: " + allRepechageTrees.size() + " trees");
     }
@@ -818,20 +838,21 @@ public class KOFragment extends Fragment {
         }
     }
 
-    // Helper: choose correct KO JSON file
-    private String getKOJsonFile(int nrPart, boolean repechage) {
+    // Main-bracket JSON for the bracket size; repechage trees are generated in code
+    private String getKOJsonFile(int nrPart) {
         if (nrPart <= 4 || nrPart > 128) return null;
-        if (nrPart <= 8) return repechage ? "KO/ko_h8.json" : "KO/ko_8.json";
-        if (nrPart <= 16) return repechage ? "KO/ko_h16.json" : "KO/ko_16.json";
-        if (nrPart <= 32) return repechage ? "KO/ko_h32.json" : "KO/ko_32.json";
-        if (nrPart <= 64) return repechage ? "KO/ko_h64.json" : "KO/ko_64.json";
-        if (nrPart <= 128) return repechage ? "KO/ko_h128.json" : "KO/ko_128.json";
+        if (nrPart <= 8) return "KO/ko_8.json";
+        if (nrPart <= 16) return "KO/ko_16.json";
+        if (nrPart <= 32) return "KO/ko_32.json";
+        if (nrPart <= 64) return "KO/ko_64.json";
+        if (nrPart <= 128) return "KO/ko_128.json";
         return null;
     }
 
     // Reload KO data from Merged backup file (reset KO state)
     private void reloadFromMerged(LinearLayout koBoxLayout) {
         android.util.Log.v("KOFragment", "reloadFromMerged() called - loading from Merged_backup.csv");
+        quickFinalPositionLabels.clear();
         
         // Load from MergedFragment's backup file
         java.io.File filesDir = requireContext().getFilesDir();
@@ -907,6 +928,7 @@ public class KOFragment extends Fragment {
             for (int i = 0; i < actualParticipants; i++) {
                 sortedNames[i] = validParticipants.get(i)[1].trim();
             }
+            quickFinalPositionLabels.putAll(loadFinalPosFromMerged());
             
             android.util.Log.i("KOFragment", "Participants sorted by FinalPos: " + java.util.Arrays.toString(sortedNames));
             
@@ -945,6 +967,8 @@ public class KOFragment extends Fragment {
     // Reload from Merged according to current KO modus
     private void reloadFromMergedWithModus(LinearLayout koBoxLayout) {
         originalNames.clear();
+        mixedPositionLabels.clear();
+        quickFinalPositionLabels.clear();
         if (koModus <= 1) {
             // Standard KO or KO with Repechage - use existing logic
             reloadFromMerged(koBoxLayout);
@@ -956,6 +980,25 @@ public class KOFragment extends Fragment {
             java.util.List<String[]> mergedData = loadMergedParticipantData();
             if (mergedData == null || mergedData.isEmpty()) {
                 Toast.makeText(getContext(), "No participants found in Merged", Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            // Mix-Rounds requires at least two Merged groups. If one group was removed,
+            // automatically return to standard KO instead of keeping a mixed bracket.
+            if (koModus >= 5 && koModus <= 7
+                    && countDistinctMergedGroups() < 2) {
+                koGroups.clear();
+                koRounds.clear();
+                losersRounds.clear();
+                allRepechageTrees.clear();
+                mainTree = null;
+
+                setKOModusSelection(0);
+
+                reloadFromMerged(koBoxLayout);
+                backupKOTree();
+                Toast.makeText(getContext(),
+                    "Only one Merged group remains - switched to standard KO", Toast.LENGTH_LONG).show();
                 return;
             }
             
@@ -996,6 +1039,58 @@ public class KOFragment extends Fragment {
         }
     }
     
+    static int countDistinctMergedGroups(String[] header, java.util.List<String[]> rows) {
+        int idxGrp = -1;
+        if (header != null) {
+            for (int i = 0; i < header.length; i++) {
+                if (header[i].trim().equals("Grp")) {
+                    idxGrp = i;
+                    break;
+                }
+            }
+        }
+        if (idxGrp < 0) return 0;
+
+        java.util.Set<String> groups = new java.util.HashSet<>();
+        if (rows != null) {
+            for (String[] row : rows) {
+                if (row != null && idxGrp < row.length) {
+                    String group = row[idxGrp].trim();
+                    if (!group.isEmpty()) groups.add(group);
+                }
+            }
+        }
+        return groups.size();
+    }
+
+    private int countDistinctMergedGroups() {
+        try {
+            java.io.File mergedBackup = new java.io.File(requireContext().getFilesDir(), "Merged_backup.csv");
+            if (!mergedBackup.exists()) return 0;
+
+            java.util.List<String[]> rows = new java.util.ArrayList<>();
+            java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(mergedBackup));
+            String headerLine = reader.readLine();
+            if (headerLine == null) {
+                reader.close();
+                return 0;
+            }
+            String[] header = headerLine.split(",", -1);
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String[] row = line.split(",", -1);
+                if (row.length >= 2 && row[1] != null && !row[1].trim().isEmpty()) {
+                    rows.add(row);
+                }
+            }
+            reader.close();
+            return countDistinctMergedGroups(header, rows);
+        } catch (Exception e) {
+            android.util.Log.w("KOFragment", "Could not count Merged groups: " + e.getMessage());
+            return 0;
+        }
+    }
+
     // Load all participant data from Merged_backup.csv (returns list of CSV row arrays)
     private java.util.List<String[]> loadMergedParticipantData() {
         try {
@@ -1052,6 +1147,8 @@ public class KOFragment extends Fragment {
     
     // Build Quick KO groups from FinalPos-sorted participants
     private void buildQuickKOGroups(java.util.List<String[]> mergedData) {
+        quickFinalPositionLabels.clear();
+        quickFinalPositionLabels.putAll(loadFinalPosFromMerged());
         int groupSize;
         switch (koModus) {
             case 2: groupSize = 2; break;  // Quick KO 1:2 3:4 ...
@@ -1090,6 +1187,7 @@ public class KOFragment extends Fragment {
     
     // Build Mix-Rounds groups from P values in Merged
     private void buildMixRoundsGroups(java.util.List<String[]> mergedData) {
+        mixedPositionLabels.clear();
         int idxP = -1, idxGrp = -1, idxFinalPos = -1;
         try {
             java.io.File filesDir = requireContext().getFilesDir();
@@ -1132,6 +1230,7 @@ public class KOFragment extends Fragment {
                         finalPos = Integer.parseInt(row[idxFinalPos].trim());
                     } catch (NumberFormatException ignored) {}
                 }
+                mixedPositionLabels.put(name, group + pVal);
                 pGroups.computeIfAbsent(pVal, k -> new java.util.ArrayList<>())
                     .add(new MixedKODraw.Participant(name, group, pVal, finalPos));
             } catch (Exception e) {}
@@ -2324,6 +2423,11 @@ public class KOFragment extends Fragment {
     // Load FinalPos from Merged_backup.csv for seeding and ranking tiebreaks
     private java.util.Map<String, Integer> loadFinalPosFromMerged() {
         java.util.Map<String, Integer> nameToFinalPos = new java.util.HashMap<>();
+        if (!quickFinalPositionLabels.isEmpty()) {
+            nameToFinalPos.putAll(quickFinalPositionLabels);
+            copyRenamedPositions(nameToFinalPos);
+            return nameToFinalPos;
+        }
         try {
             java.io.File filesDir = requireContext().getFilesDir();
             java.io.File backupFile = new java.io.File(filesDir, "Merged_backup.csv");
@@ -2483,6 +2587,11 @@ public class KOFragment extends Fragment {
     // Load group-prefixed P labels from Merged_backup.csv for Mix-Rounds display
     private java.util.Map<String, String> loadMixedPositionLabelsFromMerged() {
         java.util.Map<String, String> nameToPositionLabel = new java.util.HashMap<>();
+        if (!mixedPositionLabels.isEmpty()) {
+            nameToPositionLabel.putAll(mixedPositionLabels);
+            copyRenamedPositions(nameToPositionLabel);
+            return nameToPositionLabel;
+        }
         try {
             java.io.File filesDir = requireContext().getFilesDir();
             java.io.File backupFile = new java.io.File(filesDir, "Merged_backup.csv");
@@ -3201,62 +3310,6 @@ public class KOFragment extends Fragment {
                     losersContainer.addView(matchBtn);
                 }
             }
-        }
-        
-        // Add Grand Final if set - positioned to the right of the last column
-        if (grandFinalMatch != null) {
-            int gfXOff = losersMaxX + columnSpacingPx;
-            
-            TextView gfHeader = new TextView(getContext());
-            gfHeader.setText("Grand Final");
-            gfHeader.setTextColor(Color.BLACK);
-            gfHeader.setGravity(Gravity.CENTER);
-            gfHeader.setTypeface(null, android.graphics.Typeface.BOLD);
-            gfHeader.setPadding(8, 4, 8, 4);
-            android.widget.FrameLayout.LayoutParams gfHeaderParams = new android.widget.FrameLayout.LayoutParams(
-                round1Width, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);
-            gfHeaderParams.leftMargin = gfXOff;
-            gfHeaderParams.topMargin = 0;
-            gfHeader.setLayoutParams(gfHeaderParams);
-            losersContainer.addView(gfHeader);
-            
-            Button gfBtn = new Button(getContext());
-            String gfP1 = getLosersName(grandFinalMatch.p1, participantNames).toUpperCase();
-            String gfP2 = getLosersName(grandFinalMatch.p2, participantNames).toUpperCase();
-            String gfLabel;
-            if (grandFinalMatch.score1 >= 0 && grandFinalMatch.score2 >= 0) {
-                gfLabel = gfP1 + " Vs " + gfP2 + " " + grandFinalMatch.score1 + ":" + grandFinalMatch.score2;
-            } else {
-                gfLabel = gfP1 + " Vs " + gfP2 + " x:x";
-            }
-            gfBtn.setText(gfLabel);
-            gfBtn.setTextColor(Color.BLACK);
-            gfBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, textSizeSp);
-            gfBtn.setSingleLine(true);
-            gfBtn.setPadding(8, 0, 8, 0);
-            gfBtn.setIncludeFontPadding(false);
-            gfBtn.setGravity(android.view.Gravity.CENTER);
-            android.graphics.drawable.GradientDrawable gfBg = new android.graphics.drawable.GradientDrawable();
-            gfBg.setCornerRadius(8 * density);
-            gfBg.setColor(0xFFFFD700); // Gold for Grand Final
-            gfBg.setStroke((int)(1 * density), 0xFF888888);
-            gfBtn.setBackground(gfBg);
-            gfBtn.setOnClickListener(v -> showMatchDialog(grandFinalMatch, participantNames));
-            
-            android.graphics.Paint gfPaint = new android.graphics.Paint();
-            gfPaint.setTextSize(textSizeSp * density);
-            int gfWidth = Math.max((int) gfPaint.measureText(gfLabel) + (int)(32 * density), minBoxWidthPx);
-            
-            android.widget.FrameLayout.LayoutParams gfParams = new android.widget.FrameLayout.LayoutParams(
-                gfWidth, boxHeightPx);
-            gfParams.leftMargin = gfXOff;
-            gfParams.topMargin = losersHeaderRowHeight + (int)(16 * density);
-            gfBtn.setLayoutParams(gfParams);
-            losersContainer.addView(gfBtn);
-            
-            // Update container width to include Grand Final
-            losersContainer.setLayoutParams(new LinearLayout.LayoutParams(
-                gfXOff + gfWidth, (int) losersMaxY + losersHeaderRowHeight + (int)(16 * density)));
         }
         
         koBoxLayout.addView(losersContainer);
@@ -5027,16 +5080,6 @@ public class KOFragment extends Fragment {
             }
         }
 
-        StoredMatchResult savedGrandFinal = null;
-        if (grandFinalMatch != null && grandFinalMatch.score1 >= 0 && grandFinalMatch.score2 >= 0) {
-            String p1Name = getLosersName(grandFinalMatch.p1, participantNames);
-            String p2Name = getLosersName(grandFinalMatch.p2, participantNames);
-            if (!isPlaceholderName(p1Name) && !isPlaceholderName(p2Name)) {
-                savedGrandFinal = new StoredMatchResult("GF", 0, 0, p1Name, p2Name,
-                    grandFinalMatch.score1, grandFinalMatch.score2);
-            }
-        }
-
         int koSize = koRounds.get(0).size() * 2;
         initializeLosersBracket(koSize);
         propagateLosersToLosersBracket(participantNames);
@@ -5071,17 +5114,6 @@ public class KOFragment extends Fragment {
             if (changed) {
                 propagateLosersToLosersBracket(participantNames);
                 autoAdvanceEmptyMatchesInLosersBracket(participantNames);
-            }
-        }
-
-        if (savedGrandFinal != null && grandFinalMatch != null) {
-            String currentP1 = getLosersName(grandFinalMatch.p1, participantNames);
-            String currentP2 = getLosersName(grandFinalMatch.p2, participantNames);
-            if (savedGrandFinal.matchesParticipants(currentP1, currentP2)) {
-                grandFinalMatch.score1 = savedGrandFinal.score1;
-                grandFinalMatch.score2 = savedGrandFinal.score2;
-                grandFinalMatch.winner = savedGrandFinal.score1 > savedGrandFinal.score2 ? currentP1 :
-                    (savedGrandFinal.score2 > savedGrandFinal.score1 ? currentP2 : null);
             }
         }
     }
@@ -5177,37 +5209,7 @@ public class KOFragment extends Fragment {
             }
         }
         
-        // Rebuild legacy losersRounds
         rebuildLosersRoundsFromRepechageTrees();
-        
-        // Update Grand Final participants
-        if (grandFinalMatch != null) {
-            // Main bracket winner
-            if (koRounds.size() >= 1) {
-                Match mainFinal = null;
-                // Main final is usually the only match in last round (or second-to-last for repechage)
-                for (int r = koRounds.size() - 1; r >= 0; r--) {
-                    if (koRounds.get(r).size() == 1) {
-                        mainFinal = koRounds.get(r).get(0);
-                        break;
-                    }
-                }
-                if (mainFinal != null && mainFinal.winner != null && !mainFinal.winner.equals("Empty")) {
-                    grandFinalMatch.p1 = mainFinal.winner;
-                }
-            }
-            
-            // Losers bracket winner
-            if (!losersRounds.isEmpty()) {
-                List<Match> lastLosersRound = losersRounds.get(losersRounds.size() - 1);
-                if (!lastLosersRound.isEmpty()) {
-                    Match losersFinal = lastLosersRound.get(0);
-                    if (losersFinal.winner != null && !losersFinal.winner.equals("Empty")) {
-                        grandFinalMatch.p2 = losersFinal.winner;
-                    }
-                }
-            }
-        }
     }
     
     // Replace reference in all repechage trees with actual name
@@ -5371,18 +5373,6 @@ public class KOFragment extends Fragment {
         
         // Rebuild losersRounds from repechage trees after updates
         rebuildLosersRoundsFromRepechageTrees();
-        
-        // Also update grand final if losers bracket final has a winner
-        if (grandFinalMatch != null && !losersRounds.isEmpty()) {
-            List<Match> lastRound = losersRounds.get(losersRounds.size() - 1);
-            if (!lastRound.isEmpty()) {
-                Match losersFinal = lastRound.get(0);
-                if (losersFinal.winner != null && !losersFinal.winner.equals("Empty") && 
-                    !losersFinal.winner.startsWith("L_") && !losersFinal.winner.startsWith("W_")) {
-                    grandFinalMatch.p2 = losersFinal.winner;
-                }
-            }
-        }
     }
     
     private void restoreKOBackup(boolean explicit) {
@@ -5399,7 +5389,6 @@ public class KOFragment extends Fragment {
                     if (lines.get(i).matches("[0-9]+,.*")) lines.set(i, "R1," + lines.get(i));
                 }
             }
-            loadParticipantNamesFromMerged();
             processRestoredMatches(lines);
             if (explicit) Toast.makeText(requireContext(), "KO backup restored", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
@@ -5527,6 +5516,17 @@ public class KOFragment extends Fragment {
         if (names != null) metadata.append("#ROSTER,").append(packNames(names)).append('\n');
         originalNames.forEach((name, original) -> metadata.append("#ALIAS,")
             .append(packNames(new String[]{name, original})).append('\n'));
+        java.util.List<String> positionEntries = new java.util.ArrayList<>();
+        if (koModus >= 5) {
+            mixedPositionLabels.forEach((name, label) ->
+                positionEntries.add(name + "\u001f" + label));
+        } else if (koModus >= 2) {
+            quickFinalPositionLabels.forEach((name, position) ->
+                positionEntries.add(name + "\u001f" + position));
+        }
+        if (!positionEntries.isEmpty()) {
+            metadata.append("#POS,").append(packNames(positionEntries.toArray(new String[0]))).append('\n');
+        }
         for (KOGroup g : koGroups) {
             metadata.append("#GROUP,").append(g.groupId).append(',').append(g.positionStart).append(',')
                 .append(g.positionEnd).append(',').append(g.title).append(',').append(packNames(g.participants)).append('\n');
@@ -5815,11 +5815,27 @@ public class KOFragment extends Fragment {
         // Setup state
         String[] savedRoster = null;
         originalNames.clear();
+        mixedPositionLabels.clear();
+        quickFinalPositionLabels.clear();
         for (String line : lines) {
             if (line.startsWith("#ROSTER,")) savedRoster = unpackNames(line.substring(8));
             if (line.startsWith("#ALIAS,")) {
                 String[] pair = unpackNames(line.substring(7));
                 originalNames.put(pair[0], pair[1]);
+            }
+            if (line.startsWith("#POS,")) {
+                try {
+                    for (String entry : unpackNames(line.substring(5))) {
+                        int separator = entry.indexOf('\u001f');
+                        if (separator <= 0) continue;
+                        String name = entry.substring(0, separator);
+                        String label = entry.substring(separator + 1);
+                        if (restoredModus >= 5) mixedPositionLabels.put(name, label);
+                        else if (restoredModus >= 2) {
+                            try { quickFinalPositionLabels.put(name, Integer.parseInt(label)); } catch (Exception ignored) {}
+                        }
+                    }
+                } catch (Exception ignored) {}
             }
         }
         if (savedRoster != null) koParticipantNames = savedRoster;

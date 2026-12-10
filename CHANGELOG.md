@@ -14,10 +14,14 @@
 ### Interface and QR Actions
 - Standardized action labels to Load/Save/Add CSV or QR, using Make QR for QR generation.
 - Help popup titles display the configured app version, currently 2.28.
-- Replaced the screenshot set with 16 updated screenshots documenting development version 2.28; the gallery is linked from the README.
+- The Help text links to a video walk-through of the app: https://youtu.be/ATKSMz1K58s
+- Replaced the screenshot set with 15 updated screenshots documenting development version 2.28; the gallery is linked from the README.
 
 ### Documentation
 - Added DEVELOPMENT.md, a developer guide covering structure, data model, algorithms, file formats, persistence, and rewrite guidance; removed the superseded DebugExtend.md working notes.
+
+### Code Cleanup
+- Removed unreachable code without changing app behavior: the original single-page matrix implementation in `MainActivity`, the unused `MergedActivity` and its layout, the unused `fragment_round.xml` layout, an orphaned crash-flag cleanup in the Merged page, the never-used KO Grand Final fields, and the unused `ko_h*.json` repechage assets.
 
 ### Development Status
 - Bumped the app to version 2.28 (`versionCode 18`) for the `development/2.28` branch; this is not an official release.

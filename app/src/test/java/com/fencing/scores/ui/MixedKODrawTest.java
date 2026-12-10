@@ -11,6 +11,20 @@ import static org.junit.Assert.*;
 
 public class MixedKODrawTest {
     @Test
+    public void mergedGroupCountRequiresAtLeastTwoDistinctGroups() {
+        String[] header = {"Nr", "Name", "#", "V", "→", "←", "I", "%", "P", "Grp", "FinalPos"};
+        List<String[]> oneGroup = new ArrayList<>();
+        oneGroup.add(new String[]{"1", "A1", "", "", "", "", "", "", "1", "A", "1"});
+        oneGroup.add(new String[]{"2", "A2", "", "", "", "", "", "", "2", "A", "2"});
+
+        assertEquals(1, KOFragment.countDistinctMergedGroups(header, oneGroup));
+
+        List<String[]> twoGroups = new ArrayList<>(oneGroup);
+        twoGroups.add(new String[]{"3", "B1", "", "", "", "", "", "", "1", "B", "3"});
+        assertEquals(2, KOFragment.countDistinctMergedGroups(header, twoGroups));
+    }
+
+    @Test
     public void twoPoolsUseCrossPoolSeededPairings() {
         List<MixedKODraw.Participant> participants = participants("AB", 4);
         List<String> pairs = realPairs(MixedKODraw.seed(participants, 8), 8);
