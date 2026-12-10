@@ -5,6 +5,7 @@
 ### Knockout Draws and Results
 - Standard KO, KO with repechage, and Quick KO use `FinalPos` for participant positions; Mix-Rounds labels retain `P` with the group name.
 - Corrected KO with repechage participant seeding/propagation to use the `FinalPos` column by header name.
+- Debugged KO state against unplanned influences from later Merged changes: participant names, P/Grp labels, and FinalPos values are snapshotted for the active KO draw and remain stable until KO Reload is pressed. Changing or removing Merged groups no longer removes position indicators or alters an existing KO match; Reload switches an invalid Mix-Rounds mode back to standard KO and reloads the data.
 - Mix-Rounds draws use deterministic, symmetric interleaving for four groups across ranks 1-4; the four-group ranks 1-2 draw keeps its existing pairings. Other draw sizes continue to prioritize group separation across rounds, with a limit of 8 groups and 32 participants per bracket.
 
 ### Merged Page
