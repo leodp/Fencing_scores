@@ -19,3 +19,14 @@ Builds:
     subdir: app
     gradle:
       - yes
+  - versionName: '2.29'
+    versionCode: 19
+    commit: dbfce41
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: '2.29'
+CurrentVersionCode: 19
