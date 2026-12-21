@@ -756,9 +756,14 @@ public class KOFragment extends Fragment {
                     newHistory = sb.toString();
                 }
             } else {
-                // From a subtree: append the round number and L
-                // E.g., R1L's round 1 losers become R1L2L (the 2 indicates column/displayColumn)
-                newHistory = parentHistory + (loserColumn) + "L";
+                // From a subtree, preserve every won repechage round before the final loss.
+                // E.g., R1L round 1 losers become R1L2L; its round 2 losers become R1L2W3L.
+                StringBuilder subtreeHistory = new StringBuilder(parentHistory);
+                for (int q = 0; q < r; q++) {
+                    subtreeHistory.append(parentTree.startColumn + q + 1).append("W");
+                }
+                subtreeHistory.append(loserColumn).append("L");
+                newHistory = subtreeHistory.toString();
             }
             
             String subTreeId = "R1" + newHistory;
@@ -2085,6 +2090,115 @@ public class KOFragment extends Fragment {
         return count;
     }
 
+    private String formatRepechageTreeHeader(String treeId) {
+        if (treeId == null || treeId.isEmpty()) return "";
+
+        if (treeId.charAt(0) != 'R') return treeId;
+
+        int historyStart = 1;
+        while (historyStart < treeId.length()
+                && Character.isDigit(treeId.charAt(historyStart))) {
+            historyStart++;
+        }
+
+        String rootRound = treeId.substring(1, historyStart);
+        String history = treeId.substring(historyStart);
+        java.util.Map<Integer, String> outcomes = parseRepechageTreeOutcomes(rootRound, history);
+
+        StringBuilder header = new StringBuilder("Round:");
+        for (java.util.Map.Entry<Integer, String> outcome : outcomes.entrySet()) {
+            header.append(' ').append(outcome.getKey()).append(' ').append(outcome.getValue());
+        }
+        return header.toString();
+    }
+
+    private java.util.Map<Integer, String> parseRepechageTreeOutcomes(String rootRound, String history) {
+        java.util.Map<Integer, String> outcomes = new java.util.LinkedHashMap<>();
+        if (history.isEmpty()) return outcomes;
+
+        int nextPosition = 1;
+        int i = 0;
+        char first = history.charAt(i);
+        if (first == 'L') {
+            outcomes.put(nextPosition++, "KO");
+            i++;
+        } else if (first == 'W') {
+            outcomes.put(nextPosition++, "OK");
+            i++;
+        }
+
+        while (i < history.length()) {
+            char marker = history.charAt(i);
+            if (marker == 'W') {
+                i++;
+                int round = readRepechageRoundNumber(history, i);
+                i = skipRepechageRoundNumber(history, i);
+                outcomes.put(Math.max(1, round - 1), "OK");
+            } else if (marker == 'L') {
+                i++;
+                if (i < history.length() && Character.isDigit(history.charAt(i))) {
+                    int round = readRepechageRoundNumber(history, i);
+                    i = skipRepechageRoundNumber(history, i);
+                    outcomes.put(round, "KO");
+                } else {
+                    outcomes.put(nextPosition, "KO");
+                }
+            } else if (Character.isDigit(marker)) {
+                int round = readRepechageRoundNumber(history, i);
+                i = skipRepechageRoundNumber(history, i);
+                if (i < history.length()) {
+                    char outcomeMarker = history.charAt(i);
+                    if (outcomeMarker == 'W') {
+                        outcomes.put(round, "OK");
+                        i++;
+                    } else if (outcomeMarker == 'L') {
+                        outcomes.put(round, "KO");
+                        i++;
+                    }
+                }
+            } else {
+                i++;
+            }
+        }
+        return outcomes;
+    }
+
+    private int readRepechageRoundNumber(String history, int start) {
+        int end = start;
+        while (end < history.length() && Character.isDigit(history.charAt(end))) {
+            end++;
+        }
+        return end > start ? Integer.parseInt(history.substring(start, end)) : 0;
+    }
+
+    private int skipRepechageRoundNumber(String history, int start) {
+        while (start < history.length() && Character.isDigit(history.charAt(start))) {
+            start++;
+        }
+        return start;
+    }
+
+    private long calculateRepechageTreeIndex(String treeId) {
+        if (treeId == null || treeId.isEmpty()) return 0;
+        int historyStart = 1;
+        while (historyStart < treeId.length()
+                && Character.isDigit(treeId.charAt(historyStart))) {
+            historyStart++;
+        }
+        String rootRound = treeId.substring(1, historyStart);
+        String history = treeId.substring(historyStart);
+        java.util.Map<Integer, String> outcomes =
+                parseRepechageTreeOutcomes(rootRound, history);
+
+        long index = 0;
+        for (java.util.Map.Entry<Integer, String> outcome : outcomes.entrySet()) {
+            if ("KO".equals(outcome.getValue())) {
+                index += 1L << outcome.getKey();
+            }
+        }
+        return index;
+    }
+
     // Process a repechage tree to determine rankings for its position range
     private void processRepechageTreeRankings(RepechageTree tree, String[] participantNames,
                                                  java.util.Map<String, Integer> nameToPosition,
@@ -2840,9 +2954,17 @@ public class KOFragment extends Fragment {
         int maxColumn = -1;
         
         // Also track matches by tree and round for Y position calculation
+        java.util.List<RepechageTree> sortedRepechageTrees = new java.util.ArrayList<>();
+        for (RepechageTree tree : allRepechageTrees) {
+            if (!tree.treeId.equals("R1")) sortedRepechageTrees.add(tree);
+        }
+        sortedRepechageTrees.sort(java.util.Comparator
+                .comparingLong((RepechageTree tree) -> calculateRepechageTreeIndex(tree.treeId))
+                .thenComparing(tree -> tree.treeId));
+
         java.util.Map<String, java.util.Map<Integer, List<Match>>> treeRoundMatches = new java.util.LinkedHashMap<>();
         
-        for (RepechageTree tree : allRepechageTrees) {
+        for (RepechageTree tree : sortedRepechageTrees) {
             if (tree.treeId.equals("R1")) continue;
             
             treeRoundMatches.put(tree.treeId, new java.util.TreeMap<>());
@@ -2939,7 +3061,7 @@ public class KOFragment extends Fragment {
                     }
                 }
             }
-            cumulativeOffset += maxY + boxHeightPx + treeSeparationPx;
+            cumulativeOffset += maxY + boxHeightPx + treeSeparationPx + (int)(8 * density);
         }
         
         // Create FrameLayout container for compact positioning aligned with main bracket
@@ -2987,6 +3109,39 @@ public class KOFragment extends Fragment {
         };
         java.util.Map<String, Integer> treeColorMap = new java.util.HashMap<>();
         int colorIdx = 0;
+
+        // Add each tree header once. It is positioned at the tree's starting column,
+        // not repeated for every repechage column containing that tree.
+        for (RepechageTree tree : sortedRepechageTrees) {
+            if (!treeColorMap.containsKey(tree.treeId)) {
+                treeColorMap.put(tree.treeId, treeColors[colorIdx % treeColors.length]);
+                colorIdx++;
+            }
+
+            Float treeYOffset = treeYOffsets.get(tree.treeId);
+            if (treeYOffset == null) treeYOffset = 0f;
+            int headerX = losersColXOffsets[Math.min(tree.startColumn, maxColumn)];
+
+            TextView treeHeader = new TextView(getContext());
+            treeHeader.setText(formatRepechageTreeHeader(tree.treeId));
+            treeHeader.setTextSize(11.7f);
+            treeHeader.setGravity(Gravity.START);
+            treeHeader.setTextColor(treeColorMap.get(tree.treeId));
+            treeHeader.setTypeface(null, android.graphics.Typeface.ITALIC);
+            treeHeader.setPadding(2, 0, 2, 0);
+            android.widget.FrameLayout.LayoutParams treeHeaderParams =
+                    new android.widget.FrameLayout.LayoutParams(
+                            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);
+            treeHeaderParams.topMargin =
+                    (int) (treeYOffset - (int) (24 * density)) + losersHeaderRowHeight;
+            if (treeHeaderParams.topMargin < losersHeaderRowHeight) {
+                treeHeaderParams.topMargin = losersHeaderRowHeight;
+            }
+            treeHeaderParams.leftMargin = headerX;
+            treeHeader.setLayoutParams(treeHeaderParams);
+            losersContainer.addView(treeHeader);
+        }
         
         // Build each column with matches positioned absolutely
         for (int col = 1; col <= maxColumn; col++) {
@@ -3023,29 +3178,8 @@ public class KOFragment extends Fragment {
                     colorIdx++;
                 }
                 int treeColor = treeColorMap.get(treeId);
-                
                 Float treeYOffset = treeYOffsets.get(treeId);
                 if (treeYOffset == null) treeYOffset = 0f;
-                
-                // Add tree header at tree's Y offset
-                TextView treeHeader = new TextView(getContext());
-                // Tree IDs like R1L, R1W2L, R1L2L are already readable
-                treeHeader.setText(treeId);
-                treeHeader.setTextSize(9);
-                treeHeader.setGravity(Gravity.START);
-                treeHeader.setTextColor(treeColor);
-                treeHeader.setTypeface(null, android.graphics.Typeface.ITALIC);
-                treeHeader.setPadding(2, 0, 2, 0);
-                android.widget.FrameLayout.LayoutParams treeHeaderParams = new android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);
-                treeHeaderParams.topMargin = (int) (treeYOffset - (int)(14 * density)) + losersHeaderRowHeight;
-                if (treeHeaderParams.topMargin < losersHeaderRowHeight) treeHeaderParams.topMargin = losersHeaderRowHeight;
-                treeHeaderParams.leftMargin = xOff;
-                treeHeader.setLayoutParams(treeHeaderParams);
-                if (treeYOffset > 10 * density) {
-                    losersContainer.addView(treeHeader);
-                }
                 
                 // Add match buttons for this tree
                 for (int m = 0; m < matches.size(); m++) {

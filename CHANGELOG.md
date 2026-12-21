@@ -2,6 +2,9 @@
 
 ## [V2.29 - 2026-12-10] (Development)
 
+### Interface
+- Replaced repechage tree codes such as `R1W2L` with readable headers such as `Round: 1 OK 2 KO`, using `OK` for won rounds and `KO` for lost rounds. Added 30 percent larger tree-header text and clearer vertical spacing. Rendered each tree header once so it cannot overlap or repeat across columns. Corrected sub-tree history such as `R1L2W3L` for `1KO 2OK 3KO`, and sorted repechage trees by binary round weights (`2^round`) with KO weight 1 and OK weight 0.
+
 ### Rewrite and Compatibility
 - Added Android-independent core packages for models, Round and Merged ranking, KO seeding and propagation, CSV/QR codecs, and backup/session contracts.
 - Moved Mixed-KO seeding, Merged P/Grp/FinalPos grouping, winner/loser references, Empty byes, KO ranking, and mode fallback logic behind core APIs.
