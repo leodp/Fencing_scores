@@ -4,7 +4,7 @@
 
 <p class="cover-subtitle">A step-by-step guide to running a fencing pool, its knockout, and the final results</p>
 
-<p class="cover-version">Version 2.29 (development) — December 2026</p>
+<p class="cover-version">Version 2.31 (development) — December 2026</p>
 
 <!-- TOC -->
 ## Contents

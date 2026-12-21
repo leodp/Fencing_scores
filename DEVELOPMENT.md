@@ -2,7 +2,7 @@
 
 This guide describes how the app is organized from a programming perspective: structures, data sets, algorithms, filters, file formats, persistence, and platform dependencies. Use it for maintenance, extensions, and partial or complete rewrites.
 
-It describes the code as of version 2.29 (`versionCode 19`). For user-facing behavior, see [README.md](README.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
+It describes the code as of version 2.31 (`versionCode 21`). For user-facing behavior, see [README.md](README.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

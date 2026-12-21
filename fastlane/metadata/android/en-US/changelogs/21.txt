@@ -1,0 +1,3 @@
+Version 2.31 adds corrected and clearer repechage trees.
+
+Repechage headers use OK for won rounds and KO for lost rounds, appear once per tree, and are sorted to privilege better positions.

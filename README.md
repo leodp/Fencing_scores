@@ -11,7 +11,7 @@ A comprehensive Android application for managing fencing tournament scores, from
 Version 2.27 (`versionCode 17`) is the current official release on [`main`](https://github.com/leodp/Fencing_scores/tree/main). Tagged releases are available from GitHub Releases; F-Droid discovers tagged releases automatically from this repository.
 
 ### Development Version
-Version 2.29 (`versionCode 19`) is under development and is not an official release.
+Version 2.31 (`versionCode 21`) is under development and is not an official release.
 
 ### GitHub Releases
 Download the latest APK directly from [GitHub Releases](https://github.com/leodp/Fencing_scores/releases)
@@ -222,7 +222,7 @@ Release builds use the fencer-with-epee icon on a dark blue (#001582) background
 
 ## Version
 
-Current release: **V2.27**; development version: **V2.29** — See [CHANGELOG.md](CHANGELOG.md) for full history.
+Current release: **V2.27**; development version: **V2.31** — See [CHANGELOG.md](CHANGELOG.md) for full history.
 
 ## Development
 

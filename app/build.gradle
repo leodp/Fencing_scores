@@ -45,8 +45,8 @@ android {
         applicationId "com.fencing.scores"
         minSdk 30
         targetSdk 34
-        versionCode 19
-        versionName "2.29"
+        versionCode 21
+        versionName "2.31"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

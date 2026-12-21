@@ -1,5 +1,13 @@
 # Changelog
 
+## [V2.31 - 2026-12-21] (Development)
+
+### Repechage and KO Interface
+- Added readable repechage tree headers using `OK` for won rounds and `KO` for lost rounds.
+- Removed duplicate repechage tree headers and improved vertical separation from match blocks.
+- Corrected sub-tree paths such as `R1L2W3L` for `1KO 2OK 3KO`.
+- Sorted repechage trees by weighted round index, using `2^round`, with `KO = 1` and `OK = 0`.
+
 ## [V2.29 - 2026-12-10] (Development)
 
 ### Interface
