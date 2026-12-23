@@ -1,0 +1,83 @@
+plugins {
+    id 'application'
+    id 'org.openjfx.javafxplugin' version '0.1.0'
+}
+
+group = 'com.fencing.scores'
+version = '2.32-desktop'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+sourceSets {
+    main {
+        java {
+            srcDirs = [
+                'src/main/java',
+                '../app/src/main/java/com/fencing/scores/core'
+            ]
+        }
+        resources {
+            srcDirs = ['src/main/resources', '../app/src/main/assets']
+        }
+    }
+}
+
+application {
+    mainClass = 'com.fencing.scores.desktop.DesktopLauncher'
+}
+
+def targetDesktopPlatform = providers.gradleProperty('desktopPlatform')
+    .orElse(System.getProperty('os.name').toLowerCase().contains('win') ? 'win' : 'linux')
+    .get()
+
+javafx {
+    version = '21.0.6'
+    modules = ['javafx.controls', 'javafx.graphics', 'javafx.swing']
+    platform = targetDesktopPlatform
+}
+
+dependencies {
+    implementation 'com.google.zxing:core:3.5.2'
+    implementation 'com.google.zxing:javase:3.5.2'
+    implementation 'org.bytedeco:javacv:1.5.12'
+    runtimeOnly "org.bytedeco:opencv:4.11.0-1.5.12:${targetDesktopPlatform == 'win' ? 'windows-x86_64' : 'linux-x86_64'}"
+    runtimeOnly "org.bytedeco:openblas:0.3.30-1.5.12:${targetDesktopPlatform == 'win' ? 'windows-x86_64' : 'linux-x86_64'}"
+    runtimeOnly "org.bytedeco:javacpp:1.5.12:${targetDesktopPlatform == 'win' ? 'windows-x86_64' : 'linux-x86_64'}"
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+tasks.register('linuxDistZip', Zip) {
+    dependsOn installDist
+    group = 'distribution'
+    description = 'Linux package assembled separately with -PdesktopPlatform=linux'
+    archiveFileName = "Fencing_Scores_${project.version.replace('-desktop', '')}_Linux.zip"
+    destinationDirectory = layout.buildDirectory.dir('platform-zips')
+    from(tasks.named('installDist').get().outputs.files)
+    doFirst {
+        if (targetDesktopPlatform != 'linux') {
+            throw new GradleException('Run this task with -PdesktopPlatform=linux')
+        }
+    }
+}
+
+tasks.register('windowsDistZip', Zip) {
+    dependsOn installDist
+    group = 'distribution'
+    description = 'Windows package assembled separately with -PdesktopPlatform=win'
+    archiveFileName = "Fencing_Scores_${project.version.replace('-desktop', '')}_Windows.zip"
+    destinationDirectory = layout.buildDirectory.dir('platform-zips')
+    from(tasks.named('installDist').get().outputs.files)
+    doFirst {
+        if (targetDesktopPlatform != 'win') {
+            throw new GradleException('Run this task with -PdesktopPlatform=win')
+        }
+    }
+}

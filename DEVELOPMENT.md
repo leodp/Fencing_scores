@@ -2,7 +2,7 @@
 
 This guide describes how the app is organized from a programming perspective: structures, data sets, algorithms, filters, file formats, persistence, and platform dependencies. Use it for maintenance, extensions, and partial or complete rewrites.
 
-It describes the code as of version 2.31 (`versionCode 21`). For user-facing behavior, see [README.md](README.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
+It describes the code as of development version 2.32 (`versionCode 22`). For user-facing behavior, see [README.md](README.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -555,7 +555,9 @@ Unit tests cover:
 
 ### 13.5 Future Linux and Windows desktop implementation
 
-A Linux or Windows Java desktop application is now substantially easier to implement because
+A desktop module is now scaffolded for Windows and Linux JavaFX builds. The application currently
+provides a maximized usable-screen workspace, page navigation, and a reusable action catalog. A full
+Linux or Windows Java desktop application is substantially easier to implement because
 ranking, tournament grouping, KO seeding and propagation, CSV/QR codecs, and backup metadata
 are available as Android-independent core packages.
 

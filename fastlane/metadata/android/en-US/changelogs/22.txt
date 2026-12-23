@@ -1,0 +1,3 @@
+Development version 2.32 expands the Windows and Linux desktop implementation.
+
+Desktop Rounds, Merged, KO, Quick KO, Mix-Rounds, repechage, and Final pages now share Android-compatible actions, colors, CSV, QR, backups, and ranking logic.

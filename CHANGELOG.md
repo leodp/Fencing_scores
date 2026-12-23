@@ -1,6 +1,20 @@
 # Changelog
 
+## [V2.32 - Development]
+
+### Windows and Linux Desktop
+- Added functional Rounds, Merged, KO, and Final pages with Android-compatible actions, colors, CSV/QR formats, backups, and responsive layouts.
+- Added all standard, repechage, Quick, and Mix KO modes with compact bracket rendering.
+- Added camera QR scanning, persistent file-location preferences, and platform diagnostics.
+
 ## [V2.31 - 2026-12-21] (Development)
+
+### Windows and Linux Desktop
+- Added an initial JavaFX desktop shell that fills the primary display's usable area.
+- Added reusable Rounds, Merged, KO, and Final page navigation.
+- Added a centralized cross-platform action catalog with page-specific buttons, swipe semantics, and keyboard arrow bindings.
+- Ported the Android Rounds page behavior: matrix structure, inline statistics, result colors, name editing, participant resizing, sorting, score grids, 1–5 rounds, backups, restore, upcoming bouts, CSV, Help, and Android-compatible QR images.
+- Added Windows/Linux camera-based Round QR scanning with live preview; QR image-file loading remains available as fallback.
 
 ### Repechage and KO Interface
 - Added readable repechage tree headers using `OK` for won rounds and `KO` for lost rounds.
